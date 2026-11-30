@@ -22,6 +22,7 @@ interface PendingOidc {
 interface AuthSession {
   user?: SessionUser;
   oidc?: PendingOidc;
+  idToken?: string;
 }
 
 function authSession(req: Request): AuthSession {
@@ -113,8 +114,8 @@ function redirectUri(): string {
 
 function appBaseUrl(): string {
   const appUrl = process.env.APP_URL?.trim();
-  if (appUrl) return appUrl.replace(/\/+$/, '');
-  return new URL(redirectUri()).origin;
+  if (appUrl) return `${appUrl.replace(/\/+$/, '')}/`;
+  return `${new URL(redirectUri()).origin}/`;
 }
 
 function safeReturnTo(value: unknown): string {
@@ -289,6 +290,7 @@ export function createAuthRouter() {
         org_role: member.role,
         is_super_admin: isSuper,
       };
+      session.idToken = tokens.id_token;
       delete session.oidc;
       res.redirect(safeReturnTo(pending.returnTo));
     } catch (err) {
@@ -303,12 +305,14 @@ export function createAuthRouter() {
   });
 
   router.get('/logout', async (req, res) => {
+    const idToken = authSession(req).idToken;
     req.session = null;
     try {
       const config = await oidcConfig();
       const url = oidc.buildEndSessionUrl(config, {
         client_id: process.env.OIDC_CLIENT_ID?.trim() || '',
         post_logout_redirect_uri: appBaseUrl(),
+        ...(idToken ? { id_token_hint: idToken } : {}),
       });
       res.redirect(url.href);
     } catch {
