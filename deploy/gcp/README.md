@@ -143,6 +143,23 @@ gcloud compute instances add-resource-policies geospot-prod \
 
 Nginx hiện có basic auth + rate limit; giữ nguyên.
 
+### 3.4. Phương án Tailscale Funnel (không cần domain/TLS riêng)
+
+```bash
+sudo tailscale up --hostname=agentee-geo-spot --ssh
+sudo tailscale funnel --bg 8080
+sudo install -m 644 deploy/gcp/geospot-tailscale-funnel.service /etc/systemd/system/
+sudo systemctl enable --now geospot-tailscale-funnel.service
+```
+
+URL dạng:
+
+```text
+https://agentee-geo-spot.tailec308e.ts.net/
+```
+
+Unit `geospot-tailscale-funnel.service` tự bật lại Funnel sau reboot. Nếu chỉ cần trong tailnet, dùng `tailscale serve --bg 8080` thay vì `funnel`.
+
 ## 4. Cài đặt trên VM
 
 ```bash

@@ -36,9 +36,17 @@ fi
 install -m 644 deploy/gcp/geospot-compose.service /etc/systemd/system/geospot-compose.service
 install -m 644 deploy/gcp/geospot-health.service /etc/systemd/system/geospot-health.service
 install -m 644 deploy/gcp/geospot-health.timer /etc/systemd/system/geospot-health.timer
+if command -v tailscale >/dev/null 2>&1; then
+  install -m 644 deploy/gcp/geospot-tailscale-funnel.service /etc/systemd/system/geospot-tailscale-funnel.service
+fi
 chmod +x deploy/gcp/healthcheck.sh deploy/gcp/update.sh
 
 systemctl daemon-reload
-systemctl enable geospot-compose.service geospot-health.timer
+if command -v tailscale >/dev/null 2>&1; then
+  systemctl enable geospot-compose.service geospot-health.timer geospot-tailscale-funnel.service
+else
+  systemctl enable geospot-compose.service geospot-health.timer
+  echo "Tailscale chưa cài; cài rồi chạy: systemctl enable --now geospot-tailscale-funnel.service"
+fi
 echo "Bootstrap done. Edit /etc/geospot/geospot.env and .env, then:"
 echo "  sudo systemctl start geospot-compose.service"
