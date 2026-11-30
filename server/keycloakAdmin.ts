@@ -22,9 +22,15 @@ function issuer(): string {
   return value.replace(/\/+$/, '');
 }
 
+function internalOrigin(): string {
+  return (
+    process.env.KEYCLOAK_INTERNAL_URL?.trim().replace(/\/+$/, '') ||
+    new URL(issuer()).origin
+  );
+}
+
 function adminBase(): string {
-  const origin = new URL(issuer()).origin;
-  return `${origin}/admin/realms/${encodeURIComponent(realm())}`;
+  return `${internalOrigin()}/admin/realms/${encodeURIComponent(realm())}`;
 }
 
 function realm(): string {
@@ -46,11 +52,14 @@ async function adminToken(): Promise<string> {
     client_id: clientId,
     client_secret: clientSecret,
   });
-  const res = await fetch(`${issuer()}/protocol/openid-connect/token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body,
-  });
+  const res = await fetch(
+    `${internalOrigin()}/realms/${encodeURIComponent(realm())}/protocol/openid-connect/token`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+    }
+  );
   if (!res.ok) {
     throw new Error(`Không lấy được Keycloak admin token (HTTP ${res.status}).`);
   }

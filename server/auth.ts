@@ -75,9 +75,25 @@ async function oidcConfig(): Promise<oidc.Configuration> {
   if (!issuer || !clientId || !clientSecret) {
     throw new Error('Chưa cấu hình OIDC_ISSUER / OIDC_CLIENT_ID / OIDC_CLIENT_SECRET.');
   }
-  const options = issuer.startsWith('http://')
-    ? { execute: [oidc.allowInsecureRequests] }
-    : undefined;
+
+  const internalBase = process.env.KEYCLOAK_INTERNAL_URL?.trim().replace(/\/+$/, '');
+  let options: oidc.DiscoveryRequestOptions | undefined;
+  if (internalBase) {
+    const publicOrigin = new URL(issuer).origin;
+    const internalOrigin = new URL(internalBase).origin;
+    const rewriteFetch: oidc.CustomFetch = (url, fetchOptions) => {
+      const target = url.startsWith(publicOrigin)
+        ? `${internalOrigin}${url.slice(publicOrigin.length)}`
+        : url;
+      return globalThis.fetch(target, fetchOptions as unknown as RequestInit);
+    };
+    options = {
+      [oidc.customFetch]: rewriteFetch,
+      // The rewritten token/JWKS URLs use the private Docker network over HTTP.
+      execute: [oidc.allowInsecureRequests],
+    };
+  }
+
   oidcConfigPromise = oidc.discovery(
     new URL(issuer),
     clientId,

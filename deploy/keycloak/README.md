@@ -65,6 +65,8 @@ OIDC_ISSUER=https://agentee-geo-spot.tailec308e.ts.net:8443/realms/geospot
 OIDC_CLIENT_ID=geospot-web
 OIDC_CLIENT_SECRET=<client secret>
 OIDC_REDIRECT_URI=https://agentee-geo-spot.tailec308e.ts.net/auth/callback
+# Optional: app container reaches Keycloak through the shared Docker network.
+KEYCLOAK_INTERNAL_URL=http://keycloak:8080
 KEYCLOAK_ADMIN_CLIENT_ID=geospot-admin
 KEYCLOAK_ADMIN_CLIENT_SECRET=<service account client secret>
 SESSION_SECRET=<random 32+ bytes>
