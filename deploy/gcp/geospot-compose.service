@@ -13,7 +13,8 @@ EnvironmentFile=/etc/geospot/geospot.env
 ExecStartPre=/bin/sh -c 'if [ -n "${GHCR_TOKEN:-}" ]; then printf "%s" "$GHCR_TOKEN" | docker login ghcr.io -u "${GHCR_USER:-github}" --password-stdin; fi'
 ExecStart=/usr/bin/docker compose -f docker-compose.yml pull
 ExecStart=/usr/bin/docker compose -f docker-compose.yml up -d --remove-orphans
-ExecStop=/usr/bin/docker compose -f docker-compose.yml down
+# Stop containers without removing the shared geospot_default network used by Keycloak.
+ExecStop=/usr/bin/docker compose -f docker-compose.yml stop
 Restart=on-failure
 RestartSec=30
 TimeoutStartSec=900

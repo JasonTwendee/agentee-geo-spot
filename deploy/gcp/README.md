@@ -20,23 +20,24 @@ GCP Compute Engine e2-medium
     ├─ docker compose pull
     └─ docker compose up -d
   Docker: app + nginx
-  Data: /mnt/geospot-data (persistent disk)
+  Data: /opt/geospot-data (bind mount)
         │
         ▼
-Public HTTPS / basic auth
+Public HTTPS / Keycloak OIDC
+  Keycloak + Postgres: /opt/keycloak (port 8443)
 ```
 
 - GCP **không build**. Chỉ pull image và chạy Docker Compose.
 - VM tự bật 09:00, tắt 19:00 theo giờ Việt Nam (có thể đổi timezone).
 - Docker container tự restart; systemd timer kiểm tra health mỗi 2 phút.
-- Dữ liệu audit/cache nằm trên persistent data disk, không mất khi stop/start VM.
+- Dữ liệu audit/cache/org nằm trên data path `/opt/geospot-data`, không mất khi stop/start VM.
 
 ## 2. GitHub Actions
 
 Workflow: `.github/workflows/build-image.yml`
 
 - Chạy khi push `main`, tag `v*`, hoặc `workflow_dispatch`.
-- Job `verify`: `npm ci && npm run verify` (lint + 58 test + build).
+- Job `verify`: `npm ci && npm run verify` (lint + 63 test + build).
 - Job `build`: build Docker image và push:
   - `ghcr.io/<owner>/<repo>:latest`
   - `ghcr.io/<owner>/<repo>:sha-<short>`
@@ -141,9 +142,9 @@ gcloud compute instances add-resource-policies geospot-prod \
 2. Cài Certbot trên VM, dùng webroot `deploy/acme`.
 3. Copy cert vào `deploy/certs/`, mở HTTPS block trong `deploy/nginx/geospot.conf`, reload Nginx.
 
-Nginx hiện có basic auth + rate limit; giữ nguyên.
+Nginx hiện có rate limit; basic auth đã comment sau OIDC rollout. Giữ block cũ để rollback khẩn cấp.
 
-### 3.4. Phương án Tailscale Funnel (không cần domain/TLS riêng)
+### 3.5. Phương án Tailscale Funnel (không cần domain/TLS riêng)
 
 ```bash
 sudo tailscale up --hostname=agentee-geo-spot --ssh
@@ -160,6 +161,21 @@ https://agentee-geo-spot.tailec308e.ts.net/
 
 Unit `geospot-tailscale-funnel.service` tự bật lại Funnel sau reboot. Nếu chỉ cần trong tailnet, dùng `tailscale serve --bg 8080` thay vì `funnel`.
 
+### 3.6. Keycloak OIDC + multi-tenant
+
+Keycloak 26.8.2 + Postgres chạy stack riêng tại `/opt/keycloak`, public qua Funnel port **8443**:
+
+```text
+https://agentee-geo-spot.tailec308e.ts.net:8443/realms/geospot
+```
+
+- Realm `geospot`, web client `geospot-web`, service account client `geospot-admin`.
+- Service account phải có client scope `kc-admin-api` (default) — Keycloak 26.8.2+ trả 401 nếu thiếu.
+- App dùng `OIDC_ISSUER` public cho browser; `KEYCLOAK_INTERNAL_URL=http://keycloak:8080` cho token/JWKS/Admin API qua Docker network `geospot_default`.
+- `COOKIE_SECURE=false` khi Tailscale Funnel terminate TLS và Nginx nhận HTTP; cookie vẫn HttpOnly + SameSite.
+- Nginx basic auth đã được comment; app tự bảo vệ bằng OIDC session. Giữ block basic auth cũ để rollback khẩn cấp.
+- Chi tiết cài đặt: `deploy/keycloak/README.md`.
+
 ## 4. Cài đặt trên VM
 
 ```bash
@@ -174,9 +190,12 @@ cd /opt/geospot
 cp .env.example .env
 chmod 600 .env
 # điền AI keys / DataForSEO
+# điền OIDC_ISSUER, OIDC_CLIENT_ID/SECRET, OIDC_REDIRECT_URI,
+# KEYCLOAK_ADMIN_CLIENT_ID/SECRET, KEYCLOAK_INTERNAL_URL, SESSION_SECRET,
+# SUPER_ADMIN_EMAIL, TWENDEE_ADMIN_EMAIL, COOKIE_SECURE
 
-# Nginx auth + certs
-# Tạo .htpasswd và certs theo deploy/README.md (không copy file mật khẩu mẫu).
+# Nginx certs (basic auth is now optional/legacy)
+# Tạo certs theo deploy/README.md nếu dùng TLS trực tiếp; basic auth đã tắt sau OIDC rollout.
 
 # Mount data disk tại /mnt/geospot-data trước khi chạy bootstrap
 sudo ./deploy/gcp/bootstrap-host.sh
@@ -252,6 +271,12 @@ Chưa gồm AI API (Low ~$0.22, Medium ~$0.80–1.05, High ~$2.24–2.99/audit).
 Nếu cần 24/7, bỏ instance schedule: e2-medium ~$40–60/tháng.
 
 ## 9. Lưu ý bảo mật
+
+- App yêu cầu OIDC session; API trả 401 khi chưa login. Audit được scope theo `org_id`; ID org khác trả 404.
+- Keycloak admin console public ở port 8443; dùng mật khẩu mạnh, bật brute-force protection (đã bật).
+- Không tin `org_id` do client gửi; server lấy từ session.
+- Session cookie ký bằng `SESSION_SECRET`; đổi secret sẽ logout toàn bộ user.
+
 
 - Không commit `.env`, GHCR token, `.htpasswd`, certs.
 - PAT chỉ `read:packages`; rotate định kỳ.

@@ -5,8 +5,8 @@
 ## Thành phần
 
 - `app`: Node 24, build sẵn `dist/` + `server.js`, chạy `node server.js`.
-- `nginx`: reverse proxy, basic auth, giới hạn request, TLS-ready.
-- `geospot_data`: Docker volume chứa `data/audits.json` và `data/ai-cache.json`.
+- `nginx`: reverse proxy, rate limit, TLS-ready; basic auth là legacy/rollback.
+- `geospot_data`: Docker volume chứa `data/audits.json`, `data/ai-cache.json`, `data/orgs.json`.
 
 ## 1. Chuẩn bị `.env`
 
@@ -27,25 +27,28 @@ chmod 600 .env
 
 > **Quan trọng:** các key từng nằm trong file plaintext `geo_key.txt`. Hãy rotate (tạo key mới, thu hồi key cũ) trước khi đưa lên server public.
 
-## 2. Basic auth
+## 2. Authentication (Keycloak OIDC)
 
-File `deploy/nginx/.htpasswd` đã được tạo cho user `admin` với mật khẩu ngẫu nhiên lưu tại `deploy/nginx/.initial-password` (quyền 600). Đổi ngay:
+Production dùng Keycloak OIDC. Cấu hình trong `.env`:
 
-```bash
-# Cách 1: dùng htpasswd (khuyến nghị, bcrypt)
-docker run --rm httpd:2.4-alpine htpasswd -nbB admin 'mat-khau-moi' > deploy/nginx/.htpasswd
-
-# Cách 2: dùng openssl (apr1)
-printf 'admin:%s\n' "$(openssl passwd -apr1 'mat-khau-moi')" > deploy/nginx/.htpasswd
+```env
+OIDC_ISSUER=https://auth.example.com/realms/geospot
+OIDC_CLIENT_ID=geospot-web
+OIDC_CLIENT_SECRET=...
+OIDC_REDIRECT_URI=https://geospot.example.com/auth/callback
+KEYCLOAK_ADMIN_CLIENT_ID=geospot-admin
+KEYCLOAK_ADMIN_CLIENT_SECRET=...
+SESSION_SECRET=<random 32+ bytes>
+APP_URL=https://geospot.example.com
+SUPER_ADMIN_EMAIL=...
+TWENDEE_ADMIN_EMAIL=...
+COOKIE_SECURE=true
 ```
 
-Sau đó xóa file mật khẩu tạm:
-
-```bash
-rm -f deploy/nginx/.initial-password
-```
-
-Không commit `.htpasswd` hoặc `.initial-password` (đã nằm trong `.gitignore`).
+- Keycloak self-host: xem `deploy/keycloak/README.md`.
+- `COOKIE_SECURE=true` khi Nginx terminate TLS; đặt `false` khi TLS terminate ở upstream (Tailscale Funnel) và Nginx nhận HTTP.
+- Nếu app container không truy cập được issuer public, đặt `KEYCLOAK_INTERNAL_URL=http://keycloak:8080` để rewrite token/JWKS/Admin API qua Docker network.
+- Nginx basic auth đã được comment trong `deploy/nginx/geospot.conf`. Giữ block htpasswd cũ để rollback khẩn cấp; bật lại bằng cách bỏ comment `auth_basic` và reload Nginx.
 
 ## 3. Chạy
 
@@ -66,11 +69,11 @@ Nginx config đã có sẵn location `/geospot/`; với GCP dùng root domain/Ta
 Kiểm tra:
 
 ```bash
-curl -u admin:mat-khau http://localhost/api/health
-curl -u admin:mat-khau -I http://localhost/
+curl -s http://localhost/api/health
+curl -sI https://geospot.example.com/
 ```
 
-Mở `http://IP_SERVER/` và đăng nhập bằng basic auth.
+Mở `https://geospot.example.com/`; app redirect sang Keycloak để đăng nhập.
 
 Nếu port 80/443 đã bị chiếm trên host, đặt lại port trong `.env`:
 
@@ -127,14 +130,14 @@ docker compose exec nginx nginx -s reload
 4. Redirect HTTP → HTTPS: bật server block redirect cuối file.
 5. Gia hạn: thêm cron/systemd timer chạy `certbot renew` và reload Nginx.
 
-> Không chạy basic auth qua HTTP public. Chỉ mở port 80 để lấy cert, sau đó chuyển sang HTTPS.
+> Không chạy app qua HTTP public. Chỉ mở port 80 để lấy cert, sau đó chuyển sang HTTPS.
 
 ## 7. Bảo mật & chi phí
 
-- App **không có auth riêng**; toàn bộ bảo vệ nằm ở Nginx basic auth. Không publish port 3000 ra ngoài.
+- App yêu cầu Keycloak OIDC session; API trả 401 khi chưa login. Audit scope theo `org_id`; ID org khác trả 404. Không publish port 3000 ra ngoài.
 - App **không có rate limit riêng**; Nginx đang giới hạn 300 request/phút/IP, burst 100.
 - Mỗi audit tốn nhiều lượt gọi AI. Giữ `question_count` và `repeat_count` thấp khi demo; theo dõi billing của nhà cung cấp.
-- Không đưa `.env`, `data/`, `deploy/nginx/.htpasswd` vào image hoặc git.
+- Không đưa `.env`, `data/`, `deploy/nginx/.htpasswd`, `deploy/keycloak/.env` vào image hoặc git.
 - Nên đặt firewall chỉ mở 22/80/443.
 - Cân nhắc backup định kỳ và giới hạn quyền truy cập SSH.
 

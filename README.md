@@ -62,7 +62,7 @@ Mở `http://localhost:3000`.
 
 ```bash
 npm run lint       # typecheck
-npm test           # 33 unit tests
+npm test           # 63 unit tests
 npm run build      # dist/ + server.js
 npm run verify     # lint + test + build
 ```
@@ -79,17 +79,17 @@ npm start          # NODE_ENV=production node server.js
 ## Deploy
 
 ```bash
-./deploy/init.sh                 # tạo .env + basic auth nếu chưa có
-# sửa .env, điền key
+./deploy/init.sh                 # tạo .env + legacy basic auth nếu chưa có
+# sửa .env, điền AI keys + OIDC_* (xem deploy/keycloak/README.md)
 docker compose up -d --build
 ```
 
-- App + Nginx basic auth + volume dữ liệu `geospot_data`.
+- App + Nginx + volume dữ liệu `geospot_data`; đăng nhập bằng Keycloak OIDC.
 - Mặc định Nginx mở port 80/443; đổi `HTTP_PORT`/`HTTPS_PORT` trong `.env` nếu bị chiếm.
 - Hướng dẫn đầy đủ (TLS, backup, update, bảo mật): [`deploy/README.md`](deploy/README.md).
 - Deploy GCP + GitHub Actions + Tailscale: [`deploy/gcp/README.md`](deploy/gcp/README.md).
 
-> App không có auth/rate limit riêng. Không publish trực tiếp port 3000; luôn đặt sau Nginx basic auth + HTTPS.
+> App yêu cầu OIDC session cho HTML và `/api/*` (trừ `/api/health` và `/auth/*`). Không publish trực tiếp port 3000; luôn đặt sau HTTPS và Nginx rate limit.
 
 ## Cấu trúc chính
 
@@ -99,11 +99,14 @@ docker compose up -d --build
 | `server/store.ts` | AuditStore JSON + pipeline crawl/collect/analyze/report |
 | `server/crawler.ts` | Crawl robots/sitemap/HTML + D1–D6 |
 | `server/aiClients.ts` | 4 nhà AI, retry/pacing/cache, classification, synthesis |
+| `server/auth.ts`, `server/orgStore.ts` | Keycloak OIDC, session, tổ chức/thành viên, phân quyền tenant |
+| `server/keycloakAdmin.ts` | Tạo/khóa user qua Keycloak Admin API |
+| `src/components/AdminModal.tsx` | Quản trị tổ chức và tài khoản |
 | `server/urlSecurity.ts` | Chống SSRF |
 | `src/lib/scoring.ts` | Chấm điểm GEO deterministic |
 | `src/components/` | UI brand progress + 5 tab audit + báo cáo PDF |
-| `data/` | `audits.json`, `ai-cache.json` (Docker volume) |
-| `Dockerfile`, `docker-compose.yml`, `deploy/` | Đóng gói và vận hành |
+| `data/` | `audits.json`, `ai-cache.json`, `orgs.json` (Docker volume) |
+| `Dockerfile`, `docker-compose.yml`, `deploy/` | Đóng gói và vận hành; `deploy/keycloak/` là stack Keycloak |
 
 ## Tài liệu
 
@@ -114,6 +117,8 @@ docker compose up -d --build
 
 ## Bảo mật
 
-- Không commit `.env`, `data/`, `deploy/nginx/.htpasswd`.
+- Không commit `.env`, `data/`, `deploy/nginx/.htpasswd`, `deploy/keycloak/.env`.
+- Keycloak 26.8.2+ cần client scope `kc-admin-api` cho service account.
+- Audit được scope theo `org_id`; API trả 404 khi truy cập ID của tổ chức khác.
 - Rotate API key nếu từng lưu ở file plaintext.
 - Mọi URL người dùng nhập đều đi qua kiểm tra SSRF trước khi fetch.
