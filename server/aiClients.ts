@@ -33,6 +33,7 @@ import {
   extractProviderCandidates,
   formatUserFriendlyApiError,
   getErrorMessage,
+  isAuthError,
   isModelNotFoundError,
   isQuotaExhaustedError,
   isRetryableApiError,
@@ -184,16 +185,17 @@ async function withRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
       return await fn();
     } catch (err) {
       lastErr = err;
+      // Quota/auth failures already consumed paid usage (web search + tokens):
+      // never retry them — surface immediately so provider fallbacks
+      // don't burn a second paid call for the same question.
+      if (isQuotaExhaustedError(err) || isAuthError(err)) {
+        break;
+      }
       if (!isRetryableApiError(err) || attempt >= maxRetries) {
         break;
       }
 
       const explicitDelay = parseRetryDelayMs(err);
-      // If quota/429 has no retryDelay hint (often tier/model exhaustion), retry once quickly then allow fallback
-      if (isQuotaExhaustedError(err) && explicitDelay === null && attempt >= 1) {
-        break;
-      }
-
       const backoffMs = explicitDelay ?? Math.min(12000, 1500 * Math.pow(2, attempt));
       await new Promise((r) => setTimeout(r, backoffMs));
     }
@@ -477,6 +479,7 @@ async function callFallbackJsonProvider(prompt: string): Promise<string | null> 
   }
 
   // 3. Anthropic Claude fallback (Haiku prioritized + prompt caching + thinking disabled)
+  // Cost guard: JSON fallback never uses web search; keep output small.
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
   if (anthropicKey) {
     const candidates = await resolveAnthropicModels(anthropicKey);
@@ -487,7 +490,7 @@ async function callFallbackJsonProvider(prompt: string): Promise<string | null> 
             postAnthropicMessages({
               anthropicKey,
               model,
-              maxTokens: 7000,
+              maxTokens: 4000,
               systemText:
                 'CHỈ trả về JSON hợp lệ theo schema được yêu cầu, không kèm văn bản giải thích hoặc markdown.',
               messages: [{ role: 'user', content: prompt }],
@@ -1151,7 +1154,6 @@ export async function collectSingleAIResponse(params: {
         for (const toolCfg of [
           { type: 'web_search', search_context_size: 'low' },
           { type: 'web_search' },
-          { type: 'web_search_preview' },
         ] as const) {
           try {
             resp = await schedulePlatformCall('chatgpt', () =>
@@ -1691,7 +1693,9 @@ export async function collectSingleAIResponse(params: {
           const messages: Array<{ role: 'user' | 'assistant'; content: unknown }> = [
             { role: 'user', content: collectionPrompt },
           ];
-          const maxContinuations = 2;
+          // Cost guard: one paid search per call is enough for Low/Medium;
+          // only High (budget 2) may continue a cut-off turn.
+          const maxContinuations = effectiveSearchBudget >= 2 ? 2 : 1;
 
           for (let turnIdx = 0; turnIdx <= maxContinuations; turnIdx++) {
             const resp = await schedulePlatformCall('claude', () =>
@@ -1699,7 +1703,7 @@ export async function collectSingleAIResponse(params: {
                 postAnthropicMessages({
                   anthropicKey,
                   model,
-                  maxTokens: 3000,
+                  maxTokens: 2000,
                   systemText: COLLECT_SYSTEM_INSTRUCTION,
                   tools: [{ type: toolType, name: 'web_search', max_uses: effectiveSearchBudget }],
                   messages,

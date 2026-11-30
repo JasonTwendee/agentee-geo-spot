@@ -40,6 +40,7 @@ import {
 } from './server/keycloakAdmin.ts';
 import { canAccessAudit } from './server/tenancy.ts';
 import {
+  estimateResponseCount,
   getAuditLevelConfig,
   inferAuditLevel,
   normalizeAuditLevel,
@@ -66,6 +67,39 @@ function findAccessibleAudit(req: express.Request, id: string): AuditRun | undef
   return run;
 }
 
+function summarizeSpend(r: AuditRun) {
+  let tokens_in = 0;
+  let tokens_out = 0;
+  let success = 0;
+  let failed = 0;
+  const by_platform: Record<string, { success: number; failed: number; tokens: number }> = {};
+  for (const resp of r.responses) {
+    const slot = (by_platform[resp.platform] ??= { success: 0, failed: 0, tokens: 0 });
+    if (resp.status === 'success') {
+      success += 1;
+      slot.success += 1;
+      tokens_in += resp.tokens_in;
+      tokens_out += resp.tokens_out;
+      slot.tokens += resp.tokens_in + resp.tokens_out;
+    } else {
+      failed += 1;
+      slot.failed += 1;
+    }
+  }
+  return { tokens_in, tokens_out, success, failed, by_platform };
+}
+
+function buildCostEstimate(auditLevel: string, platformCount: number) {
+  const levelConfig = getAuditLevelConfig(auditLevel);
+  return {
+    responses: estimateResponseCount(auditLevel, platformCount),
+    questions: levelConfig.question_count,
+    platforms: platformCount,
+    repeat_count: levelConfig.repeat_count,
+    retry_question_count: levelConfig.retry_question_count,
+    retry_runs: levelConfig.retry_runs,
+  };
+}
 function requireAudit(req: express.Request, res: express.Response): AuditRun | null {
   const run = findAccessibleAudit(req, req.params.id);
   if (!run) {
@@ -361,6 +395,7 @@ async function startServer() {
       })(),
       questions_count: r.questions.length,
       responses_count: r.responses.length,
+      spend: summarizeSpend(r),
     }));
     res.json({ audits: runs });
   });
@@ -476,7 +511,10 @@ async function startServer() {
       // Kick off crawl + question generation in background
       void executeCrawlAndQuestionsPipeline(created.id);
 
-      res.status(201).json({ audit: created });
+      res.status(201).json({
+        audit: created,
+        cost_estimate: buildCostEstimate(auditLevel, platforms.length),
+      });
     } catch (err) {
       res.status(400).json({
         error: err instanceof Error ? err.message : 'Dữ liệu đầu vào không hợp lệ.',
@@ -602,7 +640,14 @@ async function startServer() {
       return;
     }
     void executeCollectAnalyzeAndReportPipeline(run.id, { fresh: Boolean(req.body?.fresh) });
-    res.status(202).json({ ok: true, audit: auditStore.get(run.id) });
+    res.status(202).json({
+      ok: true,
+      audit: auditStore.get(run.id),
+      cost_estimate: buildCostEstimate(
+        run.config.audit_level ?? 'medium',
+        run.config.platforms.length
+      ),
+    });
   });
 
   app.post('/api/audits/:id/reanalyze', async (req, res) => {

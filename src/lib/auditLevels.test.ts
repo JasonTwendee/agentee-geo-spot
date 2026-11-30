@@ -25,7 +25,7 @@ test('maps low/medium/high to question, repeat and crawl counts', () => {
   assert.equal(getAuditLevelConfig('low').question_count, 10);
   assert.equal(getAuditLevelConfig('low').repeat_count, 1);
   assert.equal(getAuditLevelConfig('low').max_crawl_pages, 10);
-  assert.equal(getAuditLevelConfig('low').max_platforms, 3);
+  assert.equal(getAuditLevelConfig('low').max_platforms, 2);
   assert.equal(getAuditLevelConfig('low').default_platforms, 2);
   assert.equal(getAuditLevelConfig('low').retry_question_count, 0);
 
@@ -82,9 +82,11 @@ test('search budget is one for low/medium and two for high', () => {
 });
 
 test('normalizes requested platforms with availability and mode cap', () => {
+  // Low is hard-capped at 2 AI: a 3-platform request is trimmed to the
+  // mode's standard set (ChatGPT + DeepSeek), saving ~1/3 paid calls.
   assert.deepEqual(
     normalizePlatformsForLevel(['chatgpt', 'claude', 'deepseek'], 'low', allCapabilities),
-    ['chatgpt', 'claude', 'deepseek']
+    ['chatgpt', 'deepseek']
   );
   assert.deepEqual(
     normalizePlatformsForLevel(['claude', 'gemini', 'chatgpt'], 'low', allCapabilities),

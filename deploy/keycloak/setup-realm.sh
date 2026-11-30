@@ -80,6 +80,19 @@ SA_USER_ID="$(kcadm get "clients/$ADMIN_CLIENT_UUID/service-account-user" -r "$R
 kcadm add-roles -r "$REALM" --uid "$SA_USER_ID" --cclientid realm-management \
   --rolename manage-users --rolename view-users --rolename query-users --rolename view-realm >/dev/null
 
+# Keycloak 26.8.2+ requires the built-in kc-admin-api scope on custom
+# service-account clients; without it every Admin API call returns 401.
+ADMIN_API_SCOPE_ID="$(kcadm get client-scopes -r "$REALM" --fields id,name | python3 -c "
+import json, sys
+scopes = json.load(sys.stdin)
+print(next((s['id'] for s in scopes if s.get('name') == 'kc-admin-api'), ''))
+")"
+if [[ -n "$ADMIN_API_SCOPE_ID" ]]; then
+  if ! kcadm get "clients/$ADMIN_CLIENT_UUID/default-client-scopes" -r "$REALM" | grep -q "$ADMIN_API_SCOPE_ID"; then
+    kcadm update "clients/$ADMIN_CLIENT_UUID/default-client-scopes/$ADMIN_API_SCOPE_ID" -r "$REALM" >/dev/null
+  fi
+fi
+
 # --- realm role ---
 if ! kcadm get "roles/super-admin" -r "$REALM" >/dev/null 2>&1; then
   kcadm create roles -r "$REALM" -s name=super-admin -s 'description=GEOSpot super admin' >/dev/null
@@ -112,6 +125,11 @@ if [[ -n "${TWENDEE_ADMIN_EMAIL:-}" && -n "${TWENDEE_ADMIN_PASSWORD:-}" ]]; then
 fi
 
 WEB_CLIENT_UUID="$(kcadm get clients -r "$REALM" -q "clientId=$WEB_CLIENT_ID" --fields id --format csv --noquotes | tail -n1)"
+# Keep redirect/logout URIs in sync on re-runs.
+kcadm update "clients/$WEB_CLIENT_UUID" -r "$REALM" \
+  -s "redirectUris=[\"$GEOSPOT_PUBLIC_URL/auth/callback\"]" \
+  -s "webOrigins=[\"$GEOSPOT_PUBLIC_URL\"]" \
+  -s "attributes={\"post.logout.redirect.uris\":\"$GEOSPOT_PUBLIC_URL/\"}" >/dev/null
 WEB_SECRET="$(kcadm get "clients/$WEB_CLIENT_UUID/client-secret" -r "$REALM" --fields value --format csv --noquotes | tail -n1)"
 ADMIN_SECRET="$(kcadm get "clients/$ADMIN_CLIENT_UUID/client-secret" -r "$REALM" --fields value --format csv --noquotes | tail -n1)"
 

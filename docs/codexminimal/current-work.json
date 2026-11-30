@@ -1,10 +1,1 @@
-{
-  "topic": "mode-output-cost-optimization",
-  "stage": "complete",
-  "activePhase": "Phase 5",
-  "plan": "docs/codexminimal/plans/2026-11-30-mode-output-cost-optimization-phase-plan.md",
-  "tracker": "docs/codexminimal/trackers/2026-11-30-mode-output-cost-optimization-tracker.md",
-  "spec": "docs/codexminimal/idsd/2026-11-30-mode-output-cost-optimization-intent.md",
-  "executionWorkflow": "opencode-build",
-  "updatedAt": "2026-11-30T18:00:00+07:00"
-}
+{"activePhase": "done","executionWorkflow": "opencode-build","plan": "docs/codexminimal/plans/2026-11-30-infra-cost-hotfix-phase-plan.md","spec": "docs/codexminimal/idsd/2026-11-30-infra-cost-hotfix-intent.md","stage": "complete","topic": "infra-cost-hotfix","tracker": "docs/codexminimal/trackers/2026-11-30-infra-cost-hotfix-tracker.md","updatedAt": "2026-11-30T16:45:00+07:00"}

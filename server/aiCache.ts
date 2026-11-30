@@ -6,7 +6,9 @@ import type { AIResponseRecord, ReportBlueprint, ResponseAnalysis } from '../src
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const CACHE_FILE = path.join(DATA_DIR, 'ai-cache.json');
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-const MAX_ENTRIES = 500;
+// Raised from 500: a single High 3-AI audit holds ~210 responses +
+// ~210 classifications; the old cap evicted paid results mid-week.
+const MAX_ENTRIES = 2000;
 
 interface CachePayload {
   responses: Record<string, { expiresAt: number; value: AIResponseRecord; orgId?: string }>;

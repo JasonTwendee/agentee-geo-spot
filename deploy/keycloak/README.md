@@ -52,6 +52,10 @@ sudo docker exec -it keycloak-keycloak-1 /opt/keycloak/bin/kcadm.sh \
 Các bước tạo realm, client, role và user nằm trong `deploy/keycloak/setup-realm.sh`.
 Script đọc biến môi trường, không hard-code secret.
 
+> **Keycloak 26.8.2+:** client service account phải được gán client scope
+> `kc-admin-api` (default scope), nếu không Admin API trả `401 Unauthorized`
+> dù service account đã có role `manage-users`. Script đã tự gán scope này.
+
 ## Biến môi trường app
 
 Sau khi tạo client, thêm vào `/opt/geospot/.env`:

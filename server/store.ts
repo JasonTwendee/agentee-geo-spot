@@ -815,6 +815,19 @@ export async function executeCollectAnalyzeAndReportPipeline(
     const allFailed =
       collectedResponses.length > 0 &&
       collectedResponses.every((r) => r.status !== 'success');
+    // Cost observability: name platforms that burned paid calls yet returned
+    // zero usable responses, so operators check quota/keys and use resume
+    // (cache) instead of creating a fresh audit.
+    const deadPlatforms = platforms.filter((p) => {
+      const mine = collectedResponses.filter((x) => x.platform === p);
+      return mine.length > 0 && mine.every((x) => x.status !== 'success');
+    });
+    const deadSuffix =
+      deadPlatforms.length > 0 && !allFailed
+        ? ` Nền tảng không trả lượt hợp lệ nào: ${deadPlatforms.join(
+            ', '
+          )} — kiểm tra quota/API key rồi dùng Đo lại AI (tận dụng cache) thay vì tạo audit mới.`
+        : '';
 
     auditStore.update(auditId, (r) => {
       r.synthesis = synthesis;
@@ -822,7 +835,7 @@ export async function executeCollectAnalyzeAndReportPipeline(
       r.progress_message = allFailed
         ? 'Không thu thập được phản hồi AI hợp lệ (kiểm tra cấu hình API key).'
         : hasMissingOrFailed
-        ? `Hoàn tất với ${finalScores.missing_responses_count} lượt thiếu đã loại khỏi mẫu số.`
+        ? `Hoàn tất với ${finalScores.missing_responses_count} lượt thiếu đã loại khỏi mẫu số.${deadSuffix}`
         : 'Hoàn tất báo cáo GEO Audit.';
     });
   } catch (err) {

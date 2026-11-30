@@ -41,13 +41,22 @@ services:
       KC_HEALTH_ENABLED: "true"
       KC_METRICS_ENABLED: "false"
       KC_CACHE: local
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD}
       JAVA_OPTS_APPEND: "-Xms128m -Xmx448m -XX:MaxMetaspaceSize=192m"
     ports:
       - "127.0.0.1:${KEYCLOAK_HTTP_PORT:-8090}:8080"
     mem_limit: 768m
+    networks:
+      - default
+      - geospot_default
 
 volumes:
   keycloak_db:
     name: keycloak_db
+
+networks:
+  geospot_default:
+    name: geospot_default
+    external: true

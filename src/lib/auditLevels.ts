@@ -21,7 +21,7 @@ export const AUDIT_LEVELS: Record<AuditLevel, AuditLevelConfig> = {
     question_count: 10,
     repeat_count: 1,
     max_crawl_pages: 10,
-    max_platforms: 3,
+    max_platforms: 2,
     default_platforms: 2,
     retry_question_count: 0,
     retry_runs: 0,

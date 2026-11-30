@@ -75,7 +75,16 @@ async function oidcConfig(): Promise<oidc.Configuration> {
   if (!issuer || !clientId || !clientSecret) {
     throw new Error('Chưa cấu hình OIDC_ISSUER / OIDC_CLIENT_ID / OIDC_CLIENT_SECRET.');
   }
-  oidcConfigPromise = oidc.discovery(new URL(issuer), clientId, clientSecret);
+  const options = issuer.startsWith('http://')
+    ? { execute: [oidc.allowInsecureRequests] }
+    : undefined;
+  oidcConfigPromise = oidc.discovery(
+    new URL(issuer),
+    clientId,
+    clientSecret,
+    undefined,
+    options
+  );
   return oidcConfigPromise;
 }
 
