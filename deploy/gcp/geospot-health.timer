@@ -1,0 +1,10 @@
+[Unit]
+Description=Run GEOSpot health check every 2 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+Unit=geospot-health.service
+
+[Install]
+WantedBy=timers.target

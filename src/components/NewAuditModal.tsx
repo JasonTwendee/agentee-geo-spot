@@ -1,0 +1,440 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  ArrowRight,
+  Bot,
+  Check,
+  FileText,
+  Globe2,
+  ShieldCheck,
+  Sparkles,
+  Timer,
+  X,
+} from 'lucide-react';
+import { BrandMark } from './BrandMark';
+import {
+  AUDIT_LEVELS,
+  AUDIT_LEVEL_ORDER,
+  DEFAULT_AUDIT_LEVEL,
+  estimateResponseCount,
+  preferredPlatformsForLevel,
+} from '../lib/auditLevels';
+import type {
+  AIPlatform,
+  AuditLevel,
+  NewAuditInput,
+  ServerCapabilities,
+} from '../types/audit';
+
+interface NewAuditModalProps {
+  open: boolean;
+  capabilities: ServerCapabilities;
+  defaultWebsiteUrl?: string;
+  onClose: () => void;
+  onSubmit: (input: NewAuditInput) => Promise<void>;
+}
+
+const LEVEL_TIME: Record<AuditLevel, string> = {
+  low: '~2–3 phút',
+  medium: '~8–12 phút',
+  high: '~25–35 phút',
+};
+
+const PLATFORM_META: Array<{ id: AIPlatform; label: string; short: string }> = [
+  { id: 'gemini', label: 'Gemini (Google Search)', short: 'Gemini' },
+  { id: 'chatgpt', label: 'ChatGPT (Web Search)', short: 'ChatGPT' },
+  { id: 'claude', label: 'Claude (Web Search)', short: 'Claude' },
+  { id: 'deepseek', label: 'DeepSeek (Web Search)', short: 'DeepSeek' },
+];
+
+export function NewAuditModal({
+  open,
+  capabilities,
+  defaultWebsiteUrl = '',
+  onClose,
+  onSubmit,
+}: NewAuditModalProps) {
+  const [websiteUrl, setWebsiteUrl] = useState('');
+  const [auditLevel, setAuditLevel] = useState<AuditLevel>(DEFAULT_AUDIT_LEVEL);
+  const [platforms, setPlatforms] = useState<AIPlatform[]>(['claude']);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const formBodyRef = useRef<HTMLDivElement>(null);
+  const capabilitySignature = [
+    capabilities.gemini,
+    capabilities.chatgpt,
+    capabilities.claude,
+    capabilities.deepseek,
+    capabilities.preferred ?? '',
+  ].join('|');
+
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!error) return;
+    formBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [error]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) return;
+    setWebsiteUrl(defaultWebsiteUrl);
+    setError(null);
+  }, [open, defaultWebsiteUrl]);
+
+  useEffect(() => {
+    if (!open) return;
+    setPlatforms(preferredPlatformsForLevel(auditLevel, capabilities));
+  }, [open, auditLevel, capabilitySignature]);
+
+  if (!open) return null;
+
+  const selectedLevel = AUDIT_LEVELS[auditLevel];
+  const availablePlatforms = PLATFORM_META.filter((platform) => capabilities[platform.id]);
+  const maxPlatforms = Math.min(selectedLevel.max_platforms, availablePlatforms.length);
+  const allPlatformsSelected =
+    maxPlatforms > 0 && platforms.length >= maxPlatforms;
+
+  const togglePlatform = (platform: AIPlatform) => {
+    setPlatforms((current) => {
+      if (current.includes(platform)) {
+        return current.filter((item) => item !== platform);
+      }
+      if (current.length >= maxPlatforms) return current;
+      return [...current, platform];
+    });
+  };
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+
+    const trimmedUrl = websiteUrl.trim();
+    if (!trimmedUrl) {
+      setError('Vui lòng nhập URL website cần kiểm toán.');
+      return;
+    }
+
+    const candidate = /^https?:\/\//i.test(trimmedUrl) ? trimmedUrl : `https://${trimmedUrl}`;
+    try {
+      const parsed = new URL(candidate);
+      if (!parsed.hostname.includes('.')) {
+        setError('URL cần chứa tên miền hợp lệ (ví dụ: https://company.com).');
+        return;
+      }
+    } catch {
+      setError('Định dạng URL không hợp lệ.');
+      return;
+    }
+
+    if (platforms.length === 0) {
+      setError('Chưa có nền tảng AI khả dụng. Cần nạp credit hoặc bật Gemini Google Search trước khi tạo audit.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await onSubmit({ website_url: candidate, audit_level: auditLevel, platforms });
+      setWebsiteUrl('');
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể khởi tạo phiên kiểm toán.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink/45 p-0 backdrop-blur-[3px] sm:items-center sm:p-5 no-print"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="new-audit-title"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="flex max-h-[100dvh] w-full max-w-5xl flex-col overflow-hidden bg-canvas shadow-modal sm:max-h-[92vh] sm:rounded-feature lg:grid lg:grid-cols-[0.82fr_1.18fr] lg:grid-rows-[minmax(0,1fr)]">
+        {/* Brand / context panel */}
+        <aside className="relative hidden flex-col justify-between overflow-hidden bg-brand p-8 text-white lg:flex">
+          <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-brand-yellow/20 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-brand-blue/25 blur-3xl" />
+
+          <div className="relative">
+            <div className="flex items-center gap-3">
+              <BrandMark size={44} />
+              <div>
+                <div className="font-display text-[16px] font-bold">GEOSpot</div>
+                <div className="text-[9px] font-semibold uppercase tracking-[0.16em] text-white/55">
+                  by Agentee
+                </div>
+              </div>
+            </div>
+
+            <span className="mt-10 inline-flex items-center gap-1.5 rounded-pill border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-semibold text-white/85">
+              <Bot className="h-3.5 w-3.5" />
+              Kiểm toán GEO
+            </span>
+            <h2 className="mt-4 font-display text-[32px] font-semibold leading-[1.12] tracking-[-0.03em]">
+              Đo mức độ hiện diện của bạn trên AI Search.
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-white/65">
+              Chỉ cần một URL. GEOSpot tự nhận diện thương hiệu, thị trường và đối thủ,
+              rồi trả về báo cáo GEO đầy đủ.
+            </p>
+
+            <div className="mt-8 space-y-3">
+              {[
+                { icon: ShieldCheck, text: 'Crawl & chấm Technical Readiness D1–D6' },
+                { icon: Bot, text: 'Đo câu trả lời thật trên Claude / Gemini / ChatGPT' },
+                { icon: FileText, text: 'Kế hoạch hành động ưu tiên + báo cáo PDF' },
+              ].map((item) => (
+                <div key={item.text} className="flex items-start gap-3 text-sm text-white/80">
+                  <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/10">
+                    <item.icon className="h-3.5 w-3.5 text-brand-yellow" />
+                  </div>
+                  <span className="leading-relaxed">{item.text}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="relative mt-10 flex items-center gap-2 border-t border-white/10 pt-5 text-[11px] text-white/50">
+            <Timer className="h-3.5 w-3.5" />
+            Lần kiểm toán đầu thường hoàn tất trong 2–30 phút tùy mức độ.
+          </div>
+        </aside>
+
+        {/* Form panel */}
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex items-start justify-between border-b border-hairline px-5 py-4 sm:px-7 sm:py-5">
+            <div>
+              <div className="flex items-center gap-2 lg:hidden">
+                <BrandMark size={32} />
+                <span className="font-display text-sm font-bold text-ink">GEOSpot</span>
+              </div>
+              <h1 id="new-audit-title" className="mt-2 font-display text-xl font-semibold tracking-tight text-ink lg:mt-0">
+                Khởi tạo phiên kiểm toán GEO
+              </h1>
+              <p className="mt-1 text-xs leading-relaxed text-slate-ink">
+                Chỉ cần website URL — hệ thống tự nhận diện thương hiệu, thị trường và đối thủ.
+              </p>
+            </div>
+            <button type="button" onClick={onClose} className="ui-icon-btn" aria-label="Đóng hộp thoại">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+            <div
+              ref={formBodyRef}
+              className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-7"
+            >
+              {error && (
+                <div role="alert" className="rounded-card border border-coral-light bg-coral-light/35 px-4 py-3 text-sm text-[#600000]">
+                  {error}
+                </div>
+              )}
+
+              <div>
+                <label htmlFor="audit-url" className="mb-2 flex items-center gap-1 text-sm font-semibold text-ink">
+                  Website URL <span className="text-[#c71515]">*</span>
+                </label>
+                <div className="relative">
+                  <Globe2 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-ink" />
+                  <input
+                    id="audit-url"
+                    type="text"
+                    value={websiteUrl}
+                    onChange={(event) => setWebsiteUrl(event.target.value)}
+                    placeholder="https://company.com"
+                    autoFocus
+                    className="ui-input h-12 pl-10 text-[15px]"
+                  />
+                </div>
+                <p className="mt-1.5 text-[11px] text-muted-ink">
+                  Ví dụ: https://twendeesoft.com — không cần nhập tên thương hiệu.
+                </p>
+              </div>
+
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-sm font-semibold text-ink">Mức độ kiểm toán</span>
+                  <span className="text-[11px] text-muted-ink">Có thể chạy lại sau</span>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {AUDIT_LEVEL_ORDER.map((level) => {
+                    const config = AUDIT_LEVELS[level];
+                    const active = auditLevel === level;
+                    return (
+                      <button
+                        key={level}
+                        type="button"
+                        onClick={() => setAuditLevel(level)}
+                        aria-pressed={active}
+                        className={`relative rounded-card border p-3.5 text-left transition-colors ${
+                          active
+                            ? 'border-brand bg-yellow-light/55'
+                            : 'border-hairline bg-canvas hover:border-hairline-soft hover:bg-surface'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-[13px] font-bold text-ink">{config.label.split(' — ')[0]}</span>
+                          {active && (
+                            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand text-white">
+                              <Check className="h-3 w-3" />
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1 text-[11px] leading-relaxed text-slate-ink">
+                          {config.description}
+                        </div>
+                        <div className="mt-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-ink">
+                          {LEVEL_TIME[level]}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-2 text-[11px] text-muted-ink">
+                  {selectedLevel.label} · {selectedLevel.description}
+                </p>
+              </div>
+
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-sm font-semibold text-ink">Nền tảng AI</span>
+                  {availablePlatforms.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPlatforms(
+                          allPlatformsSelected
+                            ? []
+                            : preferredPlatformsForLevel(auditLevel, capabilities)
+                        )
+                      }
+                      className="text-[11px] font-semibold text-brand hover:underline"
+                    >
+                      {allPlatformsSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
+                    </button>
+                  )}
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {availablePlatforms.map((platform) => {
+                    const active = platforms.includes(platform.id);
+                    const limitReached = !active && platforms.length >= maxPlatforms;
+                    return (
+                      <button
+                        key={platform.id}
+                        type="button"
+                        onClick={() => togglePlatform(platform.id)}
+                        aria-pressed={active}
+                        aria-disabled={limitReached}
+                        disabled={limitReached}
+                        className={`flex items-center justify-between rounded-card border px-3.5 py-2.5 text-left transition-colors ${
+                          active
+                            ? 'border-brand bg-yellow-light/45'
+                            : limitReached
+                            ? 'cursor-not-allowed border-hairline bg-canvas opacity-45'
+                            : 'border-hairline bg-canvas hover:border-hairline-soft hover:bg-surface'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <span
+                            className={`flex h-5 w-5 items-center justify-center rounded-full border ${
+                              active
+                                ? 'border-brand bg-brand text-white'
+                                : 'border-hairline text-transparent'
+                            }`}
+                          >
+                            <Check className="h-3 w-3" />
+                          </span>
+                          <span className="text-[12px] font-semibold text-ink">{platform.label}</span>
+                        </span>
+                        {platform.id === capabilities.preferred && (
+                          <span className="rounded-pill bg-teal-light px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.08em] text-brand-dark">
+                            Ưu tiên
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-1.5 text-[11px] text-muted-ink">
+                  {selectedLevel.label} gợi ý <strong>{selectedLevel.default_platforms}</strong> nền tảng,
+                  tối đa <strong>{selectedLevel.max_platforms}</strong>; bạn có thể chọn 1–{selectedLevel.max_platforms} tùy nhu cầu
+                  · dự kiến <strong>~{estimateResponseCount(auditLevel, platforms.length)} response</strong>.
+                  Chi phí tăng theo số nền tảng; mỗi nền tảng dùng web search riêng.
+                </p>
+              </div>
+
+              <div className="rounded-card border border-hairline-soft bg-surface px-4 py-3 text-[11px] leading-relaxed text-slate-ink">
+                <span className="font-semibold text-ink">Hệ thống tự nhận diện:</span> thương hiệu,
+                tên gọi khác, thị trường/ngôn ngữ, ngành và đối thủ từ nội dung website và câu trả lời AI.
+              </div>
+
+              {availablePlatforms.length === 0 && (
+                <div role="alert" className="rounded-card border border-coral-light bg-coral-light/35 px-4 py-3 text-[11px] leading-relaxed text-[#600000]">
+                  Chưa có nền tảng AI khả dụng. Cần nạp credit cho Claude/OpenAI/DeepSeek hoặc bật Gemini Google Search trước khi tạo audit.
+                </div>
+              )}
+
+              <div className="rounded-card border border-hairline-soft bg-canvas px-4 py-4">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-ink">
+                  Quy trình kiểm toán
+                </div>
+                <ol className="mt-3 grid grid-cols-1 gap-2 text-[11px] leading-relaxed text-slate-ink sm:grid-cols-2">
+                  {[
+                    'Nhập URL website',
+                    'Crawl & chấm Technical Readiness',
+                    'Hỏi AI & thu thập câu trả lời',
+                    'Chấm điểm & phân tích',
+                    'Kế hoạch hành động & báo cáo',
+                  ].map((step, index) => (
+                    <li key={step} className="flex items-center gap-2">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-light font-mono text-[10px] font-bold text-brand-dark">
+                        {index + 1}
+                      </span>
+                      <span>{step}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </div>
+
+            <div className="flex flex-col-reverse gap-2 border-t border-hairline bg-canvas px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+              <div className="hidden items-center gap-1.5 text-[11px] text-muted-ink sm:flex">
+                <Sparkles className="h-3.5 w-3.5 text-yellow-deep" />
+                Báo cáo gồm điểm GEO, D1–D6, đối thủ, kế hoạch hành động. Hệ thống ưu tiên dùng lại kết quả gần đây; nút Đo lại AI sẽ đo mới.
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button type="button" onClick={onClose} className="ui-btn-secondary px-4 py-2.5">
+                  Hủy
+                </button>
+                <button type="submit" disabled={submitting || platforms.length === 0} className="ui-btn-primary px-5 py-2.5">
+                  {submitting ? 'Đang khởi tạo...' : 'Bắt đầu kiểm toán'}
+                  {!submitting && <ArrowRight className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}

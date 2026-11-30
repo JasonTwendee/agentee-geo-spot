@@ -1,0 +1,22 @@
+[Unit]
+Description=GEOSpot Docker Compose stack
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/geospot
+EnvironmentFile=/etc/geospot/geospot.env
+ExecStartPre=/bin/sh -c 'if [ -n "${GHCR_TOKEN:-}" ]; then printf "%s" "$GHCR_TOKEN" | docker login ghcr.io -u "${GHCR_USER:-github}" --password-stdin; fi'
+ExecStart=/usr/bin/docker compose -f docker-compose.yml pull
+ExecStart=/usr/bin/docker compose -f docker-compose.yml up -d --remove-orphans
+ExecStop=/usr/bin/docker compose -f docker-compose.yml down
+Restart=on-failure
+RestartSec=30
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

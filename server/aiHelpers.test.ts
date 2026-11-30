@@ -1,0 +1,242 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ANTHROPIC_CANDIDATE_MODELS,
+  buildCollectionQueryPrompt,
+  buildDeterministicFallbackAnalysis,
+  buildDeterministicFallbackBlueprint,
+  extractAnthropicBlocks,
+  extractProviderCandidates,
+  formatUserFriendlyApiError,
+  isModelNotFoundError,
+  isQuotaExhaustedError,
+  isRetryableApiError,
+  mergeAnthropicTextTurns,
+  parseRetryDelayMs,
+  pickBestAnthropicModel,
+  sanitizeReportSynthesis,
+  shouldContinueAnthropicTurn,
+} from './aiHelpers.ts';
+import type { AIResponseRecord, AuditQuestion, AuditRunConfig } from '../src/types/audit';
+
+test('detects Anthropic 404 model error as non-retryable model-not-found', () => {
+  const err = new Error(
+    'Anthropic API lỗi 404: {"type":"error","error":{"type":"not_found_error","message":"model: claude-3-7-sonnet-latest"}}'
+  );
+  assert.equal(isModelNotFoundError(err), true);
+  assert.equal(isRetryableApiError(err), false);
+});
+
+test('detects Gemini 429 RESOURCE_EXHAUSTED as quota error and retryable', () => {
+  const err = new Error(
+    '{"error":{"code":429,"message":"You exceeded your current quota","status":"RESOURCE_EXHAUSTED"}}'
+  );
+  assert.equal(isQuotaExhaustedError(err), true);
+  assert.equal(isRetryableApiError(err), true);
+  assert.match(formatUserFriendlyApiError('gemini', err), /429 RESOURCE_EXHAUSTED/);
+});
+
+test('parses retryDelay seconds from Gemini error payload', () => {
+  const err = new Error('{"details":[{"@type":"RetryInfo","retryDelay":"12s"}]}');
+  const delay = parseRetryDelayMs(err);
+  assert.ok(delay !== null && delay >= 12000 && delay <= 25000);
+});
+
+test('pickBestAnthropicModel prioritizes fast Haiku 5.5 / 4.5-20251001 models first', () => {
+  assert.equal(ANTHROPIC_CANDIDATE_MODELS[0], 'claude-haiku-5-5');
+  assert.equal(
+    pickBestAnthropicModel(['claude-sonnet-4-6', 'claude-haiku-4-5-20251001', 'claude-opus-4-6']),
+    'claude-haiku-4-5-20251001'
+  );
+  assert.equal(
+    pickBestAnthropicModel(['claude-fable-5-2', 'claude-sonnet-4-6', 'claude-haiku-5-5']),
+    'claude-haiku-5-5'
+  );
+  assert.equal(pickBestAnthropicModel([]), ANTHROPIC_CANDIDATE_MODELS[0]);
+});
+
+test('buildCollectionQueryPrompt appends unbiased Top 10 prompt for non-brand questions', () => {
+  const brandQ: AuditQuestion = {
+    id: 'q-brand',
+    text: 'Twendee cung cấp dịch vụ gì?',
+    category: 'brand',
+    has_brand_name: true,
+    max_level: 'evaluated',
+    approved: true,
+  };
+  const catQ: AuditQuestion = {
+    id: 'q-cat',
+    text: 'Top công ty phát triển phần mềm tại Việt Nam?',
+    category: 'category',
+    has_brand_name: false,
+    max_level: 'recommended',
+    approved: true,
+  };
+
+  assert.equal(buildCollectionQueryPrompt(brandQ, 'Việt Nam – Tiếng Việt'), brandQ.text);
+  const catPrompt = buildCollectionQueryPrompt(catQ, 'Việt Nam – Tiếng Việt');
+  assert.match(catPrompt, /Top 10/);
+  assert.ok(!catPrompt.includes('Twendee'));
+});
+
+test('buildCollectionQueryPrompt grounds brand questions in entity context', () => {
+  const question: AuditQuestion = {
+    id: 'q-brand-entity',
+    text: 'What services does Lisa Nguyen Beauty offer?',
+    category: 'brand',
+    has_brand_name: true,
+    max_level: 'evaluated',
+    approved: true,
+  };
+  const prompt = buildCollectionQueryPrompt(question, 'Malaysia – English', {
+    brandName: 'Lisa Nguyen Beauty',
+    websiteUrl: 'https://lisanguyenbeauty.com.my',
+    address: '13, Jln Mutiara 1/2, Mutiara Rini, 81300 Skudai, Johor',
+    market: 'Malaysia',
+  });
+  assert.match(prompt, /lisanguyenbeauty\.com\.my/);
+  assert.match(prompt, /Skudai/);
+  assert.match(prompt, /do not confuse/i);
+});
+
+test('extractProviderCandidates pulls numbered provider names without service noise', () => {
+  const names = extractProviderCandidates(`
+Here are the best providers:
+1. **Mine Nail Artisan** — top rated
+2. **Mani Nail Spa** (Skudai)
+3. **Firming Facial** — service
+- **Pretty Nails Spa**
+`);
+  assert.deepEqual(names, ['Mine Nail Artisan', 'Mani Nail Spa', 'Pretty Nails Spa']);
+});
+
+test('buildDeterministicFallbackBlueprint produces structured value preview sections and KPIs', () => {
+  const bp = buildDeterministicFallbackBlueprint({
+    brandName: 'Twendee',
+    websiteUrl: 'https://twendeesoft.com',
+    industry: 'Phát triển phần mềm',
+    market: 'Việt Nam – Tiếng Việt',
+    competitors: ['FPT Software'],
+    platforms: ['chatgpt', 'gemini', 'claude'],
+  });
+  assert.match(bp.executive_value_pitch, /Twendee/);
+  assert.ok(bp.proposed_sections.length >= 4);
+  assert.ok(bp.target_kpis.length >= 3);
+});
+
+test('buildDeterministicFallbackAnalysis scores brand mention and citation cleanly', () => {
+  const config: AuditRunConfig = {
+    website_url: 'https://twendee.vn',
+    brand_name: 'Twendee',
+    brand_aliases: ['Twendee Software'],
+    competitors: [],
+    market: 'Vietnam',
+    industry: 'Software',
+    question_count: 10,
+    repeat_count: 1,
+    platforms: ['chatgpt'],
+    max_crawl_pages: 10,
+  };
+  const resp: AIResponseRecord = {
+    id: 'r1',
+    question_id: 'q1',
+    platform: 'chatgpt',
+    model: 'gpt-4o-mini',
+    run_index: 1,
+    timestamp: new Date().toISOString(),
+    raw_response: 'Bạn có thể tham khảo Twendee cho dự án phần mềm.',
+    citations: [
+      {
+        url: 'https://twendee.vn/services',
+        title: 'Twendee Services',
+        domain: 'twendee.vn',
+        is_brand_domain: true,
+      },
+    ],
+    tokens_in: 10,
+    tokens_out: 20,
+    latency_ms: 500,
+    status: 'success',
+  };
+
+  const analysis = buildDeterministicFallbackAnalysis({ responseRecord: resp, config });
+  assert.equal(analysis.brand_mentioned, true);
+  assert.equal(analysis.brand_url_cited, true);
+  assert.equal(analysis.visibility_level, 'linked');
+});
+
+test('extractAnthropicBlocks extracts text and deduplicates inline + web_search citations', () => {
+  const extracted = extractAnthropicBlocks([
+    { type: 'thinking', thinking: 'internal thoughts' },
+    { type: 'server_tool_use', name: 'web_search' },
+    {
+      type: 'web_search_tool_result',
+      content: [
+        { type: 'web_search_result', url: 'https://twendeesoft.com', title: 'Twendee' },
+        { type: 'web_search_result', url: 'https://fptsoftware.com', title: 'FPT' },
+      ],
+    },
+    {
+      type: 'text',
+      text: '1. FPT Software\n2. Twendee Software',
+      citations: [
+        { url: 'https://twendeesoft.com', title: 'Twendee Official' },
+        { url: 'https://clutch.co/vn', title: 'Clutch' },
+      ],
+    },
+  ]);
+
+  assert.deepEqual(extracted.textParts, ['1. FPT Software\n2. Twendee Software']);
+  assert.deepEqual(
+    extracted.citations.map((c) => c.url),
+    ['https://twendeesoft.com', 'https://fptsoftware.com', 'https://clutch.co/vn']
+  );
+});
+
+test('shouldContinueAnthropicTurn resumes pause_turn and max_tokens within bound', () => {
+  assert.equal(shouldContinueAnthropicTurn('pause_turn', 0, 2), 'pause_turn');
+  assert.equal(shouldContinueAnthropicTurn('max_tokens', 1, 2), 'max_tokens');
+  assert.equal(shouldContinueAnthropicTurn('pause_turn', 2, 2), null);
+  assert.equal(shouldContinueAnthropicTurn('end_turn', 0, 2), null);
+});
+
+test('mergeAnthropicTextTurns merges multi-turn outputs cleanly', () => {
+  assert.equal(
+    mergeAnthropicTextTurns(['1. FPT Software\n2. TMA', 'Solutions\n3. KMS Technology.']),
+    '1. FPT Software\n2. TMA Solutions\n3. KMS Technology.'
+  );
+  assert.equal(
+    mergeAnthropicTextTurns(['1. FPT Software.', '2. TMA Solutions.']),
+    '1. FPT Software.\n2. TMA Solutions.'
+  );
+});
+
+
+test('sanitizeReportSynthesis coerces object findings and actions to renderable strings', () => {
+  const result = sanitizeReportSynthesis({
+    executive_summary: 'Tóm tắt',
+    top_findings: [
+      { code: 'F1', title: 'Phát hiện 1', description: 'Mô tả', evidence: 'Bằng chứng' },
+    ],
+    strengths: ['Điểm mạnh'],
+    weaknesses: [],
+    action_plan: [
+      {
+        code: 'A1',
+        title: 'Việc 1',
+        description: 'Mô tả việc',
+        category: 'technical',
+        priority: 'high',
+        effort: 'S',
+        rationale: 'Lý do',
+        evidence_ref: 'D3-2',
+      },
+    ],
+    generated_at: '2026-01-01T00:00:00Z',
+  });
+
+  assert.equal(result.top_findings[0], 'Phát hiện 1');
+  assert.equal(result.strengths[0], 'Điểm mạnh');
+  assert.equal(result.action_plan[0].title, 'Việc 1');
+  assert.equal(result.action_plan[0].category, 'technical');
+});

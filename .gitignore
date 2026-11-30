@@ -1,0 +1,24 @@
+node_modules/
+build/
+dist/
+server.js
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Deployment secrets and runtime certs
+deploy/nginx/.htpasswd
+deploy/nginx/.initial-password
+deploy/certs/*
+!deploy/certs/.gitkeep
+deploy/acme/*
+!deploy/acme/.gitkeep
+
+# GCP runtime env/tokens
+deploy/gcp/*.env
+!deploy/gcp/geospot.env.example
+data/
+backups/
+.aistudio/

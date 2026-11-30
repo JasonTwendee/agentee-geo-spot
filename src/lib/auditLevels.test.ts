@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  AUDIT_LEVELS,
+  DEFAULT_AUDIT_LEVEL,
+  getAuditLevelConfig,
+  estimateResponseCount,
+  getSearchBudget,
+  inferAuditLevel,
+  normalizeAuditLevel,
+  normalizePlatformsForLevel,
+  preferredPlatformsForLevel,
+} from './auditLevels';
+import type { ServerCapabilities } from '../types/audit';
+
+const allCapabilities: ServerCapabilities = {
+  gemini: false,
+  chatgpt: true,
+  claude: true,
+  deepseek: true,
+  preferred: 'claude',
+};
+
+test('maps low/medium/high to question, repeat and crawl counts', () => {
+  assert.equal(getAuditLevelConfig('low').question_count, 10);
+  assert.equal(getAuditLevelConfig('low').repeat_count, 1);
+  assert.equal(getAuditLevelConfig('low').max_crawl_pages, 10);
+  assert.equal(getAuditLevelConfig('low').max_platforms, 3);
+  assert.equal(getAuditLevelConfig('low').default_platforms, 2);
+  assert.equal(getAuditLevelConfig('low').retry_question_count, 0);
+
+  assert.equal(getAuditLevelConfig('medium').question_count, 25);
+  assert.equal(getAuditLevelConfig('medium').repeat_count, 1);
+  assert.equal(getAuditLevelConfig('medium').max_crawl_pages, 20);
+  assert.equal(getAuditLevelConfig('medium').max_platforms, 3);
+
+  assert.equal(getAuditLevelConfig('high').question_count, 50);
+  assert.equal(getAuditLevelConfig('high').repeat_count, 1);
+  assert.equal(getAuditLevelConfig('high').max_crawl_pages, 30);
+  assert.equal(getAuditLevelConfig('high').max_platforms, 3);
+  assert.equal(getAuditLevelConfig('high').retry_question_count, 10);
+  assert.equal(getAuditLevelConfig('high').retry_runs, 2);
+});
+
+test('preferred platforms respect the mode budget', () => {
+  assert.deepEqual(preferredPlatformsForLevel('low', allCapabilities), [
+    'chatgpt',
+    'deepseek',
+  ]);
+  assert.deepEqual(preferredPlatformsForLevel('medium', allCapabilities), [
+    'chatgpt',
+    'claude',
+    'deepseek',
+  ]);
+  assert.deepEqual(preferredPlatformsForLevel('high', allCapabilities), [
+    'chatgpt',
+    'claude',
+    'deepseek',
+  ]);
+});
+
+test('infers legacy audit levels from old question/repeat config', () => {
+  assert.equal(inferAuditLevel({ question_count: 10, repeat_count: 1 }), 'low');
+  assert.equal(inferAuditLevel({ question_count: 25, repeat_count: 2 }), 'medium');
+  assert.equal(inferAuditLevel({ question_count: 50, repeat_count: 3 }), 'high');
+  assert.equal(inferAuditLevel({ audit_level: 'low', question_count: 50, repeat_count: 3 }), 'low');
+});
+
+test('estimates response counts for the agency mode matrix', () => {
+  assert.equal(estimateResponseCount('low', 2), 20);
+  assert.equal(estimateResponseCount('low', 3), 30);
+  assert.equal(estimateResponseCount('medium', 3), 75);
+  assert.equal(estimateResponseCount('high', 3), 210);
+  assert.equal(estimateResponseCount('high', 1), 70);
+});
+
+test('search budget is one for low/medium and two for high', () => {
+  assert.equal(getSearchBudget('low'), 1);
+  assert.equal(getSearchBudget('medium'), 1);
+  assert.equal(getSearchBudget('high'), 2);
+  assert.equal(getSearchBudget(undefined), 1);
+});
+
+test('normalizes requested platforms with availability and mode cap', () => {
+  assert.deepEqual(
+    normalizePlatformsForLevel(['chatgpt', 'claude', 'deepseek'], 'low', allCapabilities),
+    ['chatgpt', 'claude', 'deepseek']
+  );
+  assert.deepEqual(
+    normalizePlatformsForLevel(['claude', 'gemini', 'chatgpt'], 'low', allCapabilities),
+    ['claude', 'chatgpt']
+  );
+  assert.deepEqual(
+    normalizePlatformsForLevel(['chatgpt', 'claude', 'deepseek'], 'high', allCapabilities),
+    ['chatgpt', 'claude', 'deepseek']
+  );
+  assert.deepEqual(
+    normalizePlatformsForLevel(['gemini', 'deepseek'], 'medium', allCapabilities),
+    ['deepseek']
+  );
+  assert.deepEqual(
+    normalizePlatformsForLevel([], 'low', allCapabilities),
+    ['chatgpt', 'deepseek']
+  );
+  assert.deepEqual(
+    normalizePlatformsForLevel(
+      ['chatgpt'],
+      'medium',
+      { ...allCapabilities, claude: false, deepseek: false }
+    ),
+    ['chatgpt']
+  );
+});
+
+test('normalizes missing or invalid levels to medium', () => {
+  assert.equal(normalizeAuditLevel(undefined), DEFAULT_AUDIT_LEVEL);
+  assert.equal(normalizeAuditLevel('unknown'), DEFAULT_AUDIT_LEVEL);
+  assert.equal(normalizeAuditLevel(null), DEFAULT_AUDIT_LEVEL);
+});
+
+test('accepts explicit low/high levels', () => {
+  assert.equal(normalizeAuditLevel('low'), 'low');
+  assert.equal(normalizeAuditLevel('high'), 'high');
+  assert.equal(AUDIT_LEVELS.high.level, 'high');
+});

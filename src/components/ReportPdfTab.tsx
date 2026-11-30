@@ -1,0 +1,1051 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Download, FileDown, Loader2, Printer } from 'lucide-react';
+import { BrandMark } from './BrandMark';
+import { IabPanel } from './IabPanel';
+import { LocalBusinessCard } from './LocalBusinessCard';
+import { StrengthsWeaknesses } from './StrengthsWeaknesses';
+import { UnbrandedDiagnosis } from './UnbrandedDiagnosis';
+import { useToast } from './Toast';
+import { friendlyCopy, marketLabel, technicalDimensionShortLabel } from '../lib/copy';
+import { exportElementToPdf } from '../lib/pdfExport';
+import { iabMeasurementGrade } from '../lib/iab';
+import { getReportDepthForConfig } from '../lib/reportDepth';
+import type { BrandGroup } from '../lib/brands';
+import {
+  buildAppendixEvidenceSummary,
+  CATEGORY_LABELS,
+  isSelfProviderName,
+  VISIBILITY_LEVEL_LABELS,
+} from '../lib/scoring';
+import type { AIResponseRecord, AuditQuestion, AuditRun } from '../types/audit';
+
+interface ReportPdfTabProps {
+  audit: AuditRun;
+  brand?: Pick<BrandGroup, 'delta'>;
+}
+
+const SHORT_AI_NAME: Record<string, string> = {
+  chatgpt: 'ChatGPT',
+  gemini: 'Gemini',
+  claude: 'Claude',
+  deepseek: 'DeepSeek',
+};
+
+function cleanShortQuote(text: string | undefined, maxLen = 110): string {
+  if (!text) return '';
+  const compact = text.replace(/\s+/g, ' ').trim();
+  if (compact.length <= maxLen) return compact;
+  return `${compact.slice(0, maxLen - 1).trim()}…`;
+}
+
+export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
+  const { showToast } = useToast();
+  const [includeAppendix, setIncludeAppendix] = useState(true);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const depth = getReportDepthForConfig(audit.config);
+  const [exportProgress, setExportProgress] = useState<{ step: string; pct: number } | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const reportRef = useRef<HTMLElement>(null);
+  const { config, technical, scores, synthesis } = audit;
+  const appendixEnabled = depth.appendix !== 'none';
+  const showAppendix = includeAppendix && appendixEnabled;
+  const hasTechnicalSection = Boolean(technical) && depth.showTechnicalSection;
+  const insightNumber = depth.showIab ? '1.3' : '1.2';
+  const aiVisibilityNumber = hasTechnicalSection ? '3' : '2';
+  const competitorNumber = hasTechnicalSection ? '4' : '3';
+  const actionNumber = hasTechnicalSection ? '5' : '4';
+  const methodologyNumber = hasTechnicalSection ? '6' : '5';
+  const latestResponseAt = audit.responses
+    .filter((response) => response.status === 'success')
+    .reduce<string | null>((latest, response) => {
+      if (!latest) return response.timestamp;
+      return new Date(response.timestamp).getTime() > new Date(latest).getTime() ? response.timestamp : latest;
+    }, null);
+  const measuredAt = latestResponseAt ?? technical?.crawled_at ?? audit.updated_at;
+  const measuredLabel = (() => {
+    const date = new Date(measuredAt);
+    if (!Number.isFinite(date.getTime())) return '—';
+    const dateText = date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const timeText = date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    return `${dateText} · ${timeText}`;
+  })();
+  const iabGrade = iabMeasurementGrade(audit);
+  const onePageWeaknesses = (synthesis?.weaknesses.length ? synthesis.weaknesses : synthesis?.top_findings ?? []).slice(0, 3);
+  const onePageActions = synthesis?.action_plan.slice(0, 3) ?? [];
+  const visibleActions = synthesis?.action_plan.slice(0, depth.recommendationLimit) ?? [];
+  const visibleCompetitors = scores
+    ? [
+        ...scores.competitors.filter((competitor) => competitor.is_self),
+        ...scores.competitors
+          .filter((competitor) => !competitor.is_self)
+          .slice(0, depth.competitorLimit),
+      ]
+    : [];
+
+  useEffect(() => {
+    setIncludeAppendix(appendixEnabled);
+  }, [appendixEnabled]);
+
+  const slug =
+    config.brand_name
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'report';
+
+  // Group successful AI responses by question_id for a concise executive appendix
+  const categoryInsights = useMemo(() => {
+    if (!scores || !depth.showQuestionGroupAnalysis) return [];
+    const questionMap = new Map(audit.questions.map((question) => [question.id, question]));
+    const buckets = new Map<
+      string,
+      {
+        items: AIResponseRecord[];
+        competitors: Map<string, number>;
+        sources: Map<string, number>;
+      }
+    >();
+
+    for (const response of audit.responses) {
+      if (response.status !== 'success' || !response.analysis) continue;
+      const question = questionMap.get(response.question_id);
+      if (!question) continue;
+      const bucket = buckets.get(question.category) ?? {
+        items: [],
+        competitors: new Map<string, number>(),
+        sources: new Map<string, number>(),
+      };
+      bucket.items.push(response);
+      for (const provider of response.analysis.providers_listed ?? []) {
+        if (isSelfProviderName(provider.name, config.brand_name, config.brand_aliases)) continue;
+        bucket.competitors.set(provider.name, (bucket.competitors.get(provider.name) ?? 0) + 1);
+      }
+      for (const citation of response.citations) {
+        if (!citation.domain) continue;
+        bucket.sources.set(citation.domain, (bucket.sources.get(citation.domain) ?? 0) + 1);
+      }
+      buckets.set(question.category, bucket);
+    }
+
+    return (Object.keys(CATEGORY_LABELS) as Array<keyof typeof CATEGORY_LABELS>)
+      .map((category) => {
+        const bucket = buckets.get(category);
+        if (!bucket || bucket.items.length === 0) return null;
+        const score = scores.by_category.find((item) => item.scope_key === category);
+        const mentioned = bucket.items.filter((item) => item.analysis?.brand_mentioned).length;
+        const top3 = bucket.items.filter((item) => item.analysis?.is_top3).length;
+        const topCompetitors = [...bucket.competitors.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 3)
+          .map(([name]) => name);
+        const topSources = [...bucket.sources.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 3)
+          .map(([domain]) => domain);
+        return {
+          category,
+          label: CATEGORY_LABELS[category],
+          sample: bucket.items.length,
+          score: score?.score ?? null,
+          mentionedRate: bucket.items.length ? (mentioned / bucket.items.length) * 100 : 0,
+          top3Rate: bucket.items.length ? (top3 / bucket.items.length) * 100 : 0,
+          topCompetitors,
+          topSources,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
+  }, [audit.questions, audit.responses, config.brand_aliases, config.brand_name, depth.showQuestionGroupAnalysis, scores]);
+
+  const groupedAppendix = useMemo(() => {
+    const qMap = new Map<string, AuditQuestion>(audit.questions.map((q) => [q.id, q]));
+    const buckets = new Map<
+      string,
+      {
+        question: AuditQuestion | undefined;
+        questionId: string;
+        items: AIResponseRecord[];
+      }
+    >();
+
+    for (const r of audit.responses) {
+      if (r.status !== 'success') continue;
+      const existing = buckets.get(r.question_id);
+      if (existing) {
+        existing.items.push(r);
+      } else {
+        buckets.set(r.question_id, {
+          question: qMap.get(r.question_id),
+          questionId: r.question_id,
+          items: [r],
+        });
+      }
+    }
+    return Array.from(buckets.values());
+  }, [audit.questions, audit.responses]);
+
+  const handleDownloadJson = () => {
+    const blob = new Blob([JSON.stringify(audit, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `geospot-audit-${slug}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!reportRef.current || exportingPdf) return;
+    setExportingPdf(true);
+    setExportProgress({ step: 'Đang chuẩn bị nội dung...', pct: 0 });
+    setExportError(null);
+    try {
+      const result = await exportElementToPdf({
+        element: reportRef.current,
+        filename: `geospot-report-${slug}.pdf`,
+        brandLabel: config.brand_name,
+        onProgress: (step, pct) => setExportProgress({ step, pct }),
+      });
+      showToast(`Đã xuất PDF (${result.pages} trang).`);
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Không thể xuất file PDF. Bạn có thể thử nút In trang.';
+      setExportError(message);
+      showToast(message, 'error');
+    } finally {
+      setExportingPdf(false);
+      setExportProgress(null);
+    }
+  };
+
+  const top5Rate = scores ? scores.top5_rate ?? scores.top3_rate : 0;
+  const top10Rate = scores ? scores.top10_rate ?? top5Rate : 0;
+
+  return (
+    <div className="space-y-6">
+      {/* Print & Export Action Bar */}
+      <div className="no-print ui-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-4">
+          {appendixEnabled ? (
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-ink">
+              <input
+                type="checkbox"
+                checked={includeAppendix}
+                onChange={(e) => setIncludeAppendix(e.target.checked)}
+                className="h-4 w-4 accent-[#1c1c1e]"
+              />
+              <span>Kèm phụ lục bằng chứng</span>
+            </label>
+          ) : (
+            <span className="text-[11px] font-medium text-muted-ink">
+              Low: báo cáo tổng quan, không kèm phụ lục.
+            </span>
+          )}
+          <span className="ui-pill bg-surface text-slate-ink">{depth.label} · {depth.pdfEstimate}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={handleDownloadJson} className="ui-btn-secondary px-3.5 py-2">
+            <Download className="h-3.5 w-3.5" />
+            <span>Tải JSON</span>
+          </button>
+          <button type="button" onClick={() => window.print()} className="ui-btn-secondary px-3.5 py-2">
+            <Printer className="h-3.5 w-3.5" />
+            <span>In trang</span>
+          </button>
+          <button type="button" onClick={handleDownloadPdf} disabled={exportingPdf} className="ui-btn-primary px-3.5 py-2">
+            {exportingPdf ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <FileDown className="h-3.5 w-3.5" />
+            )}
+            <span>{exportingPdf ? 'Đang tạo PDF...' : 'Tải xuống PDF'}</span>
+          </button>
+        </div>
+      </div>
+
+      {exportError && (
+        <div role="alert" className="no-print rounded-card border border-coral-light bg-coral-light/40 px-4 py-3 text-xs text-[#600000]">
+          {exportError}
+        </div>
+      )}
+
+      {/* Executive A4-proportioned Report Sheet */}
+      <article
+        ref={reportRef}
+        className="print-only-container mx-auto max-w-[820px] space-y-7 rounded-card border border-hairline bg-canvas px-7 py-7 text-ink shadow-card"
+      >
+        {/* Executive Cover Header Band */}
+        <header className="rounded-card bg-brand px-7 py-6 text-white" data-pdf-keep>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 pb-3 text-[11px] font-medium text-brand-yellow">
+            <span>AGENTEE GEOSpot · BÁO CÁO KIỂM TOÁN HIỆN DIỆN AI (GEO AUDIT)</span>
+            <span className="flex items-center gap-2 font-mono text-white/50">
+              <span>
+                {depth.label} · {depth.level} · {config.repeat_count} run/nền tảng
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>Ngày đo: {measuredLabel}</span>
+            </span>
+          </div>
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex items-start gap-3">
+              <BrandMark size={44} />
+              <div>
+                <h1 className="font-display text-2xl font-bold tracking-tight text-white">
+                  {config.brand_name}
+                </h1>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/60">
+                  <span>{config.website_url}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{marketLabel(config.market)}</span>
+                  {(config.industry_vi || config.industry) && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{friendlyCopy(config.industry_vi || config.industry || '')}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+            {scores && (
+              <div className="shrink-0 rounded-card border border-white/15 bg-white/10 px-4 py-2 text-right">
+                <div className="text-[10px] font-medium text-white/50">ĐIỂM TỔNG GEO</div>
+                <div className="font-mono text-2xl font-bold tabular-nums text-white">
+                  {scores.geo_total.toFixed(1)}
+                  <span className="text-xs font-normal text-white/50"> / 100</span>
+                </div>
+              </div>
+            )}
+          </div>
+        </header>
+
+        {/* One-page executive summary */}
+        <section className="rounded-card border border-slate-200 bg-slate-50/70 p-4" data-pdf-keep>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+            <h2 className="font-display text-sm font-bold text-slate-900">Tóm tắt điều hành 1 trang</h2>
+            <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-slate-700">
+              {depth.showIab
+                ? `IAB ${iabGrade.level === 'Directional' ? 'Định hướng' : 'Khám phá'} · ${iabGrade.uniqueQueries} câu hỏi · ${iabGrade.repeats} lần lặp${
+                    iabGrade.selectiveRetry ? ` + retry ${iabGrade.selectiveRetry.questions} câu` : ''
+                  }`
+                : `${depth.label} · ${iabGrade.uniqueQueries} câu hỏi · ${iabGrade.repeats} lần lặp`}
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-12">
+            <div className="md:col-span-3">
+              <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">Điểm GEO</div>
+              <div className="mt-1 font-mono text-3xl font-bold text-slate-900">
+                {scores?.geo_total.toFixed(1) ?? '—'}
+                <span className="text-xs font-normal text-slate-500"> /100</span>
+              </div>
+              <div className="mt-2 space-y-1 text-[10px] text-slate-600">
+                <div>Technical Readiness: <strong>{technical?.total_score.toFixed(1) ?? '—'}</strong></div>
+                <div>AI Visibility: <strong>{scores?.visibility_score.toFixed(1) ?? '—'}</strong></div>
+              </div>
+            </div>
+            <div className="md:col-span-5">
+              <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#b42318]">3 điểm yếu ưu tiên</div>
+              <ol className="mt-2 space-y-1.5">
+                {onePageWeaknesses.map((item, index) => (
+                  <li key={index} className="flex gap-1.5 text-[11px] leading-relaxed text-[#9f1d14]">
+                    <span className="font-mono font-bold">{index + 1}.</span>
+                    <span>{friendlyCopy(item)}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div className="md:col-span-4">
+              <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-brand-dark">3 việc nên làm ngay</div>
+              <ol className="mt-2 space-y-1.5">
+                {onePageActions.map((item) => (
+                  <li key={item.code} className="text-[11px] leading-relaxed text-slate-800">
+                    <span className="font-mono text-[10px] font-bold text-brand">{item.code}</span>{' '}
+                    {friendlyCopy(item.title)}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 1: Executive Summary + Per-AI Breakdown */}
+        <section className="space-y-4">
+          <h2
+            className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900"
+            data-pdf-keep
+          >
+            1. Kết quả tóm tắt & Điểm theo từng Hệ thống AI
+          </h2>
+
+          <div
+            className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+            data-pdf-keep
+          >
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
+              <div className="text-[11px] font-medium text-slate-500">Điểm tổng GEO</div>
+              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900">
+                {scores ? scores.geo_total.toFixed(1) : '—'}/100
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-500">0.4 Technical + 0.6 Visibility</div>
+            </div>
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
+              <div className="text-[11px] font-medium text-slate-500">Technical Readiness</div>
+              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900">
+                {technical ? technical.total_score.toFixed(1) : '—'}/100
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-500">{technical?.readiness_tier ?? '—'}</div>
+            </div>
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
+              <div className="text-[11px] font-medium text-slate-500">AI Visibility</div>
+              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900">
+                {scores ? `${scores.visibility_score.toFixed(1)}` : '—'}
+                {scores && (
+                  <span className="text-xs font-normal text-slate-500">
+                    {' '}
+                    ±{scores.visibility_ci_margin.toFixed(1)}
+                  </span>
+                )}
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-500">
+                {scores ? `${scores.valid_responses_count} câu trả lời hợp lệ` : '—'}
+              </div>
+            </div>
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
+              <div className="text-[11px] font-medium text-slate-500">Khách đã biết tên / chưa biết tên</div>
+              <div className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-900">
+                {scores?.branded_score?.toFixed(1) ?? '—'}{' '}
+                <span className="text-slate-400">/</span>{' '}
+                <span className="text-blue-700">{scores?.unbranded_score?.toFixed(1) ?? '—'}</span>
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-500">Đã biết tên / chưa biết tên</div>
+            </div>
+          </div>
+
+          {/* Per-AI Executive Comparison Table */}
+          {scores && scores.by_platform.length > 0 && (
+            <div className="space-y-2.5" data-pdf-keep>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-semibold text-slate-700">
+                  Điểm chi tiết từng nền tảng AI:
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  {scores.by_platform.map((p) => (
+                    <span
+                      key={p.scope_key}
+                      className="rounded border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-700"
+                    >
+                      {SHORT_AI_NAME[p.scope_key] ?? p.label}:{' '}
+                      <strong className="font-mono text-slate-900">{p.score.toFixed(1)}/100</strong>
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
+                    <th className="px-2.5 py-2 font-semibold">Hệ thống AI</th>
+                    <th className="px-2 py-2 text-right font-semibold">Điểm / 100</th>
+                    <th className="px-2 py-2 text-right font-semibold">Nhắc tên</th>
+                    <th className="px-2 py-2 text-right font-semibold">Đề xuất</th>
+                    <th className="px-2 py-2 text-right font-semibold">Top 3</th>
+                    <th className="px-2 py-2 text-right font-semibold">Top 5</th>
+                    <th className="px-2 py-2 text-right font-semibold">Top 10</th>
+                    <th className="px-2 py-2 text-right font-semibold">Bị lấn át</th>
+                    <th className="px-2.5 py-2 text-right font-semibold">Số mẫu</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {scores.by_platform.map((p) => (
+                    <tr key={p.scope_key}>
+                      <td className="px-2.5 py-2 font-semibold text-slate-900">
+                        {SHORT_AI_NAME[p.scope_key] ?? p.label}
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono font-bold text-slate-900">
+                        {p.score.toFixed(1)}
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono">
+                        {(p.mentioned_rate ?? 0).toFixed(1)}%
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono">
+                        {(p.recommended_rate ?? 0).toFixed(1)}%
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono">
+                        {(p.top3_rate ?? 0).toFixed(1)}%
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono">
+                        {(p.top5_rate ?? p.top3_rate ?? 0).toFixed(1)}%
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono">
+                        {(p.top10_rate ?? p.top5_rate ?? p.top3_rate ?? 0).toFixed(1)}%
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono">
+                        {(p.replaced_rate ?? 0).toFixed(1)}%
+                      </td>
+                      <td className="px-2.5 py-2 text-right font-mono">{p.sample_count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {synthesis && (
+            <div className="space-y-3">
+              <div className="space-y-3" data-pdf-keep>
+                <div className="text-xs font-semibold text-slate-900">1.1. Điểm mạnh & điểm yếu</div>
+                <StrengthsWeaknesses
+                  strengths={synthesis.strengths}
+                  weaknesses={synthesis.weaknesses.length > 0 ? synthesis.weaknesses : synthesis.top_findings}
+                  variant="report"
+                />
+              </div>
+              <UnbrandedDiagnosis audit={audit} report />
+              <LocalBusinessCard profile={technical?.local_business} report />
+            </div>
+          )}
+
+          {depth.showIab && <IabPanel audit={audit} brand={brand} variant="report" />}
+
+          {synthesis && (
+            <div className="space-y-2.5 text-xs leading-relaxed text-slate-700" data-pdf-keep>
+              <div className="text-xs font-semibold text-slate-900">{insightNumber}. Nhận định tổng quan</div>
+              {synthesis.executive_summary.split('\n\n').map((p, i) => (
+                <p key={i}>{friendlyCopy(p)}</p>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Section 2: Technical Readiness D1-D6 */}
+        {technical && hasTechnicalSection && (
+          <section className="space-y-3">
+            <div className="space-y-3" data-pdf-keep>
+              <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
+                2. Điểm kỹ thuật GEO (Technical Readiness) ({technical.total_score.toFixed(1)}/100)
+              </h2>
+              <svg
+              viewBox="0 0 640 176"
+              className="w-full rounded border border-slate-200 bg-slate-50/50 p-2"
+              role="img"
+              aria-label="Biểu đồ điểm kỹ thuật 6 nhóm D1 đến D6"
+            >
+              {technical.dimensions.map((d, idx) => {
+                const y = 10 + idx * 27;
+                const barWidth = Math.max(4, (d.percentage / 100) * 340);
+                return (
+                  <g key={d.code}>
+                    <text x="8" y={y + 13} fontSize="11" fill="#334155" fontFamily="sans-serif">
+                      {d.code} · {technicalDimensionShortLabel(d.code, d.name)}
+                    </text>
+                    <rect x="220" y={y + 2} width="340" height="13" rx="2" fill="#e2e8f0" />
+                    <rect
+                      x="220"
+                      y={y + 2}
+                      width={barWidth}
+                      height="13"
+                      rx="2"
+                      fill={
+                        d.percentage >= 70 ? '#059669' : d.percentage >= 45 ? '#1d4ed8' : '#d97706'
+                      }
+                    />
+                    <text
+                      x="570"
+                      y={y + 13}
+                      fontSize="11"
+                      fontWeight="600"
+                      fill="#0f172a"
+                      fontFamily="monospace"
+                    >
+                      {d.score}/{d.max_score}
+                    </text>
+                  </g>
+                );
+              })}
+              </svg>
+            </div>
+
+            {depth.showTechnicalChecks && (
+            <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
+                  <th className="px-2.5 py-2 font-semibold">Mã</th>
+                  <th className="px-2.5 py-2 font-semibold">Tiêu chí kiểm tra</th>
+                  <th className="px-2.5 py-2 font-semibold">Trạng thái</th>
+                  <th className="px-2.5 py-2 text-right font-semibold">Điểm</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {technical.checks.map((c) => (
+                  <tr key={c.id}>
+                    <td className="px-2.5 py-1.5 font-mono font-semibold text-slate-700">{c.id}</td>
+                    <td className="px-2.5 py-1.5">
+                      <div className="font-medium text-slate-900">{c.criterion}</div>
+                      {c.evidence_excerpt && (
+                        <div className="text-[10px] text-slate-600">{c.evidence_excerpt}</div>
+                      )}
+                    </td>
+                    <td className="px-2.5 py-1.5 whitespace-nowrap font-semibold">
+                      <span
+                        className={
+                          c.result === 'pass'
+                            ? 'text-emerald-700'
+                            : c.result === 'partial'
+                            ? 'text-amber-700'
+                            : 'text-red-700'
+                        }
+                      >
+                        {c.result === 'pass'
+                          ? 'Đạt'
+                          : c.result === 'partial'
+                          ? 'Một phần'
+                          : 'Chưa đạt'}
+                      </span>
+                    </td>
+                    <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">
+                      {c.score}/{c.max_score}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            )}
+          </section>
+        )}
+
+        {/* Section 3: AI Visibility Funnel + Top 3/5/10 */}
+        {scores && (
+          <section className="space-y-4 print-avoid-break" data-pdf-keep>
+            <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
+              {aiVisibilityNumber}. Điểm hiển thị trên AI & phễu Top 10 → Top 3 (AI Visibility:{' '}
+              {scores.visibility_score.toFixed(1)} ±{scores.visibility_ci_margin.toFixed(1)})
+            </h2>
+            <p className="text-xs text-slate-600">
+              Khi khách đã biết tên:{' '}
+              <strong className="text-slate-900">{scores.branded_score?.toFixed(1) ?? '—'}</strong> ·
+              Khi khách chưa biết tên:{' '}
+              <strong className="text-blue-700">{scores.unbranded_score?.toFixed(1) ?? '—'}</strong>
+            </p>
+
+            <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-7 rounded-md border border-slate-200 bg-slate-50/70 p-3 text-center">
+              {[
+                { label: 'Nhắc tên', val: scores.mentioned_rate },
+                { label: 'Khuyên dùng', val: scores.recommended_rate },
+                { label: 'Top 10', val: top10Rate },
+                { label: 'Top 5', val: top5Rate },
+                { label: 'Top 3', val: scores.top3_rate },
+                { label: 'Trích nguồn', val: scores.cited_rate },
+                { label: 'Bị thay thế', val: scores.replaced_rate },
+              ].map((item) => (
+                <div key={item.label}>
+                  <div className="text-[10px] font-medium text-slate-500">{item.label}</div>
+                  <div className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+                    {item.val.toFixed(1)}%
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {depth.showCategoryTable && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
+                    <th className="px-2.5 py-2 font-semibold">Nền tảng AI</th>
+                    <th className="px-2 py-2 text-right font-semibold">Mẫu</th>
+                    <th className="px-2.5 py-2 text-right font-semibold">Điểm</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {scores.by_platform.map((p) => (
+                    <tr key={p.scope_key}>
+                      <td className="px-2.5 py-1.5 font-medium">{p.label}</td>
+                      <td className="px-2 py-1.5 text-right font-mono">{p.sample_count}</td>
+                      <td className="px-2.5 py-1.5 text-right font-mono font-semibold">
+                        {p.score.toFixed(1)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+                <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
+                      <th className="px-2.5 py-2 font-semibold">Nhóm câu hỏi</th>
+                      <th className="px-2 py-2 text-right font-semibold">Mẫu</th>
+                      <th className="px-2.5 py-2 text-right font-semibold">Điểm</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {scores.by_category.map((c) => (
+                      <tr key={c.scope_key}>
+                        <td className="px-2.5 py-1.5 font-medium">{c.label}</td>
+                        <td className="px-2 py-1.5 text-right font-mono">{c.sample_count}</td>
+                        <td className="px-2.5 py-1.5 text-right font-mono font-semibold">
+                          {c.score.toFixed(1)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+            </div>
+            )}
+          </section>
+        )}
+
+        {depth.showQuestionGroupAnalysis && categoryInsights.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
+              {aiVisibilityNumber}.1. Phân tích theo nhóm câu hỏi & mục đích tìm kiếm
+            </h2>
+            <p className="text-[11px] leading-relaxed text-slate-500">
+              High theo dõi sâu hơn theo từng nhóm nhu cầu: mức nhắc tên, Top 3, đối thủ nổi bật và nguồn AI đang trích dẫn.
+            </p>
+            <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
+                  <th className="px-2.5 py-2 font-semibold">Nhóm câu hỏi</th>
+                  <th className="px-2 py-2 text-right font-semibold">Mẫu</th>
+                  <th className="px-2 py-2 text-right font-semibold">Điểm</th>
+                  <th className="px-2 py-2 text-right font-semibold">Nhắc tên</th>
+                  <th className="px-2 py-2 text-right font-semibold">Top 3</th>
+                  <th className="px-2.5 py-2 font-semibold">Đối thủ nổi bật</th>
+                  <th className="px-2.5 py-2 font-semibold">Nguồn chính</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {categoryInsights.map((item) => (
+                  <tr key={item.category} className="align-top">
+                    <td className="px-2.5 py-2 font-semibold text-slate-900">{item.label}</td>
+                    <td className="px-2 py-2 text-right font-mono">{item.sample}</td>
+                    <td className="px-2 py-2 text-right font-mono font-semibold">
+                      {item.score !== null ? item.score.toFixed(1) : '—'}
+                    </td>
+                    <td className="px-2 py-2 text-right font-mono">{item.mentionedRate.toFixed(1)}%</td>
+                    <td className="px-2 py-2 text-right font-mono">{item.top3Rate.toFixed(1)}%</td>
+                    <td className="px-2.5 py-2 text-slate-700">
+                      {item.topCompetitors.length > 0 ? item.topCompetitors.join(', ') : '—'}
+                    </td>
+                    <td className="px-2.5 py-2 font-mono text-[10px] text-slate-600">
+                      {item.topSources.length > 0 ? item.topSources.join(', ') : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        {/* Section 4: Brand vs Competitors */}
+        {scores && (
+          <section className="space-y-3">
+            <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
+              {competitorNumber}. So sánh Thương hiệu & Đối thủ cạnh tranh
+            </h2>
+            <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
+                  <th className="px-2.5 py-2 font-semibold">Thương hiệu / Đối thủ</th>
+                  <th className="px-2 py-2 text-right font-semibold">Số lần nhắc</th>
+                  <th className="px-2 py-2 text-right font-semibold">Khuyên dùng</th>
+                  <th className="px-2 py-2 text-right font-semibold">Vị trí TB</th>
+                  <th className="px-2.5 py-2 text-right font-semibold">Tỷ lệ xuất hiện</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {visibleCompetitors.map((comp) => (
+                  <tr
+                    key={comp.normalized_key}
+                    className={comp.is_self ? 'bg-blue-50/80 font-semibold' : ''}
+                  >
+                    <td className="px-2.5 py-2 font-medium text-slate-900">
+                      {comp.name}
+                      {comp.is_self ? ' (Thương hiệu của bạn)' : ''}
+                    </td>
+                    <td className="px-2 py-2 text-right font-mono">{comp.mentions}</td>
+                    <td className="px-2 py-2 text-right font-mono">{comp.recommendations}</td>
+                    <td className="px-2 py-2 text-right font-mono">
+                      {comp.avg_position !== null ? `#${comp.avg_position.toFixed(1)}` : '—'}
+                    </td>
+                    <td className="px-2.5 py-2 text-right font-mono">
+                      {comp.share_of_mentions.toFixed(1)}%
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {depth.showCompetitorAttributes && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-[11px]">
+              <div className="rounded border border-slate-200 p-3">
+                <div className="font-semibold text-emerald-700">Thuộc tính AI ghi nhận tích cực</div>
+                <div className="mt-1 text-slate-700">
+                  {scores.positive_attributes.length > 0
+                    ? scores.positive_attributes.map((a) => `${friendlyCopy(a.text_vi ?? a.text)} (${a.count})`).join(' · ')
+                    : 'Chưa đủ dữ liệu thuộc tính.'}
+                </div>
+              </div>
+              <div className="rounded border border-slate-200 p-3">
+                <div className="font-semibold text-red-700">Điểm hạn chế AI nêu ra</div>
+                <div className="mt-1 text-slate-700">
+                  {scores.negative_attributes.length > 0
+                    ? scores.negative_attributes.map((a) => `${friendlyCopy(a.text_vi ?? a.text)} (${a.count})`).join(' · ')
+                    : 'Chưa ghi nhận phản hồi tiêu cực.'}
+                </div>
+              </div>
+            </div>
+            )}
+          </section>
+        )}
+
+        {/* Section 5: Action Plan */}
+        {synthesis && (
+          <section className="space-y-3">
+            <h2
+              className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900"
+              data-pdf-keep
+            >
+              {actionNumber}. Kế hoạch hành động ưu tiên
+            </h2>
+            <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
+                  <th className="px-2.5 py-2 font-semibold">Mã</th>
+                  <th className="px-2.5 py-2 font-semibold">Việc cần làm</th>
+                  <th className="px-2 py-2 font-semibold">Ưu tiên</th>
+                  <th className="px-2.5 py-2 text-right font-semibold">Effort</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {visibleActions.map((item) => (
+                  <tr key={item.code} className="align-top">
+                    <td className="px-2.5 py-2 font-mono font-semibold text-slate-700">
+                      {item.code}
+                    </td>
+                    <td className="px-2.5 py-2">
+                      <div className="font-semibold text-slate-900">{friendlyCopy(item.title)}</div>
+                      {item.description.trim() !== item.title.trim() && (
+                        <div className="mt-0.5 text-slate-700">
+                          {friendlyCopy(item.description)}
+                        </div>
+                      )}
+                      {(item.rationale || item.evidence_ref) && (
+                        <div className="mt-1 text-[10px] text-slate-500">
+                          Cơ sở: {friendlyCopy(item.rationale)}
+                          {item.rationale && item.evidence_ref ? ' · ' : ''}
+                          {friendlyCopy(item.evidence_ref)}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-2 py-2 whitespace-nowrap font-semibold">
+                      <span
+                        className={
+                          item.priority === 'high'
+                            ? 'text-red-700'
+                            : item.priority === 'medium'
+                            ? 'text-amber-700'
+                            : 'text-slate-600'
+                        }
+                      >
+                        {item.priority === 'high'
+                          ? 'Cao'
+                          : item.priority === 'medium'
+                          ? 'TB'
+                          : 'Thấp'}
+                      </span>
+                    </td>
+                    <td className="px-2.5 py-2 text-right font-mono font-semibold">{item.effort}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        {/* Section 6: Methodology */}
+        {depth.showMethodology && (
+        <section
+          className="space-y-1.5 border-t border-slate-200 pt-4 text-[11px] text-slate-600 print-avoid-break"
+          data-pdf-keep
+        >
+          <h2 className="font-display text-sm font-bold text-slate-900">
+            {methodologyNumber}. Phương pháp & Giới hạn đo lường
+          </h2>
+          <p>
+            Bộ câu hỏi gồm {audit.questions.filter((q) => q.approved).length} câu đã duyệt qua 5
+            nhóm, lặp {config.repeat_count} lần trên {config.platforms.length} nền tảng AI
+            {iabGrade.selectiveRetry
+              ? `, riêng ${iabGrade.selectiveRetry.questions} câu trọng yếu lặp thêm ${iabGrade.selectiveRetry.runs} lần`
+              : ''}.
+            Tổng số lượt hợp lệ đưa vào mẫu số: {scores?.valid_responses_count ?? 0}; số lượt thiếu/lỗi đã
+            loại khỏi mẫu số: {scores?.missing_responses_count ?? 0}.
+          </p>
+          <p>
+            <strong>Chuẩn đo:</strong> Báo cáo áp dụng khung IAB AI Visibility Measurement (4P:
+            Presence → Prominence → Portrayal → Persuasion). Mức đo hiện tại:{' '}
+            <strong>{iabGrade.level === 'Directional' ? 'Directional (định hướng)' : 'Exploratory (khám phá)'}</strong>{' '}
+            ({iabGrade.uniqueQueries} câu hỏi · {iabGrade.repeats} lần lặp · {iabGrade.intents} nhóm nhu cầu ·{' '}
+            {iabGrade.platforms} nền tảng).
+          </p>
+          <p>
+            <strong>Đã đo:</strong> tỷ lệ được nhắc, tỷ lệ trích dẫn website, thị phần nhắc, vị trí,
+            Top 3/5/10, sắc thái (heuristic từ positive/negative attributes), tỷ lệ tín hiệu tiêu cực,
+            mức độ gợi ý (heuristic từ visibility level). <strong>Chưa đo:</strong>{' '}
+            tỷ lệ ảo giác (Hallucination), tỷ lệ sai thông tin (Factual Inaccuracy), Post-Citation CTR —
+            cần QA thủ công và analytics để đạt decision-grade.
+          </p>
+          <p>
+            <strong>Lưu ý:</strong> Kết quả thu thập qua API kèm Web Search phản ánh sát độ hiện diện
+            tại thời điểm đo, có thể dao động nhẹ so với giao diện trò chuyện cá nhân hóa của người dùng.
+            Hệ thống ưu tiên dùng lại kết quả trong 24 giờ để tiết kiệm chi phí; nút Đo lại AI sẽ đo mới.
+            Điểm tổng GEO chỉ là lớp trình bày; các chỉ số 4P thành phần mới là ngôn ngữ đo chính thức.
+          </p>
+        </section>
+        )}
+
+        {/* Condensed Executive Appendix */}
+        {showAppendix && groupedAppendix.length > 0 && (
+          <section className="space-y-3 border-t border-slate-200 pt-5">
+            <div data-pdf-keep>
+              <h2 className="font-display text-lg font-bold text-slate-900">
+                Phụ lục: {depth.appendix === 'full' ? 'Bằng chứng & Nguồn trích dẫn đầy đủ' : 'Tóm tắt Bằng chứng & Nguồn trích dẫn'}
+              </h2>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                Tổng hợp theo từng câu hỏi ({groupedAppendix.length} câu), trích nguồn chính và phát hiện trọng tâm.
+                Nội dung hiển thị bằng tiếng Việt; bản gốc được lưu trong JSON/Evidence để bảo toàn bằng chứng.
+              </p>
+            </div>
+
+            <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
+                  <th className="px-2 py-2 font-semibold">#</th>
+                  <th className="px-2.5 py-2 font-semibold">Câu hỏi & Nhóm</th>
+                  <th className="px-2.5 py-2 font-semibold">Kết quả theo AI</th>
+                  <th className="px-2.5 py-2 font-semibold">Bằng chứng & Nguồn chính</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {groupedAppendix.map((group, idx) => {
+                  // Collapse repeat runs per platform into most informative status
+                  const byAiSummary = Array.from(
+                    group.items.reduce((acc, item) => {
+                      const prev = acc.get(item.platform);
+                      if (!prev || (item.analysis?.brand_mentioned && !prev.analysis?.brand_mentioned)) {
+                        acc.set(item.platform, item);
+                      }
+                      return acc;
+                    }, new Map<string, AIResponseRecord>())
+                  ).map(([plat, item]) => {
+                    const label = SHORT_AI_NAME[plat] ?? plat;
+                    const lvl = item.analysis
+                      ? VISIBILITY_LEVEL_LABELS[item.analysis.visibility_level]
+                      : 'Chưa phân loại';
+                    const pos =
+                      item.analysis?.brand_position != null
+                        ? ` (#${item.analysis.brand_position})`
+                        : '';
+                    return `${label}: ${lvl}${pos}`;
+                  });
+
+                  const { quote: rawSummaryQuote, topSuggested } = buildAppendixEvidenceSummary(
+                    group.items,
+                    config.brand_name,
+                    config.brand_aliases
+                  );
+                  const shortQuote = cleanShortQuote(
+                    rawSummaryQuote,
+                    depth.appendix === 'full' ? 180 : 90
+                  );
+
+                  // Full appendix keeps more source domains and longer quotes;
+                  // Medium summary stays compact.
+                  const topDomains = Array.from(
+                    new Set(
+                      group.items
+                        .flatMap((r) =>
+                          r.citations
+                            .filter((c) => c.is_alive !== false)
+                            .map((c) => c.domain)
+                        )
+                        .filter(Boolean)
+                    )
+                  ).slice(0, depth.appendix === 'full' ? 5 : 2);
+
+                  return (
+                    <tr key={group.questionId} className="align-top">
+                      <td className="px-2 py-1.5 font-mono text-slate-500">{idx + 1}</td>
+                      <td className="px-2.5 py-1.5">
+                        <div className="font-medium text-slate-900">
+                          {group.question?.text_vi ?? group.question?.text ?? group.questionId}
+                        </div>
+                        {group.question && (
+                          <div className="mt-0.5 text-[9px] leading-relaxed text-slate-400">
+                            {CATEGORY_LABELS[group.question.category]}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-2.5 py-1.5 text-slate-700">
+                        {byAiSummary.join(' · ')}
+                      </td>
+                      <td className="px-2.5 py-1.5 text-slate-700">
+                        {shortQuote ? (
+                          <div>&ldquo;{shortQuote}&rdquo;</div>
+                        ) : topSuggested.length > 0 ? (
+                          <div>
+                            <span className="font-medium text-slate-800">AI gợi ý:</span>{' '}
+                            {topSuggested.join(', ')}
+                          </div>
+                        ) : (
+                          <div>—</div>
+                        )}
+                        {shortQuote && topSuggested.length > 0 && (
+                          <div className="mt-0.5 text-[10px] text-slate-600">
+                            Top gợi ý: {topSuggested.slice(0, 3).join(', ')}
+                          </div>
+                        )}
+                        {topDomains.length > 0 && (
+                          <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                            Nguồn: {topDomains.join(', ')}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+        )}
+      </article>
+
+      {exportProgress && (
+        <div
+          className="no-print fixed inset-0 z-[70] flex items-center justify-center bg-ink/40 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Đang xuất PDF"
+        >
+          <div className="w-full max-w-sm rounded-feature bg-canvas p-6 shadow-modal">
+            <div className="flex items-center gap-2 font-display text-base font-semibold text-ink">
+              <Loader2 className="h-4 w-4 animate-spin text-brand" />
+              Đang xuất PDF
+            </div>
+            <p className="mt-2 text-xs text-slate-ink">{exportProgress.step}</p>
+            <div className="mt-4 h-2 w-full overflow-hidden rounded-pill bg-hairline-soft">
+              <div
+                className="h-full rounded-pill bg-brand transition-all duration-200"
+                style={{ width: `${Math.max(4, Math.round(exportProgress.pct * 100))}%` }}
+              />
+            </div>
+            <div className="mt-1.5 text-right font-mono text-[10px] text-muted-ink">
+              {Math.round(exportProgress.pct * 100)}%
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

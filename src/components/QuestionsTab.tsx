@@ -1,0 +1,316 @@
+import { useEffect, useState } from 'react';
+import { Languages, Play, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { CATEGORY_LABELS, VISIBILITY_LEVEL_LABELS } from '../lib/scoring';
+import { getAuditLevelConfig, inferAuditLevel } from '../lib/auditLevels';
+import type {
+  AuditQuestion,
+  AuditRun,
+  QuestionCategory,
+  VisibilityLevel,
+} from '../types/audit';
+
+interface QuestionsTabProps {
+  audit: AuditRun;
+  onSaveQuestions: (questions: AuditQuestion[]) => Promise<void>;
+  onRegenerate: () => Promise<void>;
+  onTranslateQuestions: () => Promise<void>;
+  onRunCollection: () => Promise<void>;
+  busyAction: string | null;
+}
+
+const CATEGORIES: QuestionCategory[] = [
+  'brand',
+  'comparison',
+  'category',
+  'buying_advice',
+  'problem_solving',
+];
+
+export function QuestionsTab({
+  audit,
+  onSaveQuestions,
+  onRegenerate,
+  onTranslateQuestions,
+  onRunCollection,
+  busyAction,
+}: QuestionsTabProps) {
+  const [draft, setDraft] = useState<AuditQuestion[]>(audit.questions);
+  const [dirty, setDirty] = useState(false);
+  const [catFilter, setCatFilter] = useState<'ALL' | QuestionCategory>('ALL');
+  const [newText, setNewText] = useState('');
+  const [newCategory, setNewCategory] = useState<QuestionCategory>('category');
+  const [newMaxLevel, setNewMaxLevel] = useState<VisibilityLevel>('recommended');
+
+  useEffect(() => {
+    setDraft(audit.questions);
+    setDirty(false);
+  }, [audit.id, audit.questions]);
+
+  const approvedCount = draft.filter((q) => q.approved).length;
+  const brandedCount = draft.filter((q) => q.has_brand_name && q.approved).length;
+  const unbrandedCount = draft.filter((q) => !q.has_brand_name && q.approved).length;
+  const translatedCount = draft.filter((q) => q.text_vi).length;
+  const translateLabel =
+    busyAction === 'translate-questions'
+      ? 'Đang dịch...'
+      : draft.length > 0 && translatedCount === draft.length
+        ? 'Dịch lại'
+        : 'Dịch sang tiếng Việt';
+
+  const updateItem = (id: string, patch: Partial<AuditQuestion>) => {
+    setDraft((prev) =>
+      prev.map((q) => {
+        if (q.id !== id) return q;
+        const next = { ...q, ...patch };
+        if (patch.text !== undefined) {
+          next.text_vi = undefined;
+        }
+        next.has_brand_name = next.category === 'brand' || next.category === 'comparison';
+        return next;
+      })
+    );
+    setDirty(true);
+  };
+
+  const deleteItem = (id: string) => {
+    setDraft((prev) => prev.filter((q) => q.id !== id));
+    setDirty(true);
+  };
+
+  const maxQuestions = getAuditLevelConfig(inferAuditLevel(audit.config)).question_count;
+  const addCustomQuestion = () => {
+    const trimmed = newText.trim();
+    if (!trimmed || draft.length >= maxQuestions) return;
+    const item: AuditQuestion = {
+      id: `q-custom-${Date.now()}`,
+      text: trimmed,
+      category: newCategory,
+      has_brand_name: newCategory === 'brand' || newCategory === 'comparison',
+      max_level: newMaxLevel,
+      approved: true,
+    };
+    setDraft((prev) => [...prev, item]);
+    setNewText('');
+    setDirty(true);
+  };
+
+  const handleSaveAndRun = async () => {
+    if (dirty) {
+      await onSaveQuestions(draft);
+    }
+    await onRunCollection();
+  };
+
+  const visibleQuestions = draft.filter((q) =>
+    catFilter === 'ALL' ? true : q.category === catFilter
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="ui-feature-card">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div>
+            <span className="ui-label">Bộ câu hỏi</span>
+            <h2 className="mt-1 font-display text-xl font-semibold tracking-tight text-ink">
+              Bộ câu hỏi kiểm toán
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-ink">
+              Duyệt câu hỏi trước khi gửi AI. Có thể sửa, thêm hoặc sinh lại; câu hỏi gốc giữ ngôn ngữ thị trường, bản dịch tiếng Việt chỉ để đọc.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <span className="ui-pill bg-teal-light text-slate-ink">{approvedCount}/{draft.length} đã duyệt</span>
+              <span className="ui-pill bg-rose-light text-[#600000]">Đã biết tên {brandedCount}</span>
+              <span className="ui-pill bg-coral-light text-[#600000]">Chưa biết tên {unbrandedCount}</span>
+              <span className="ui-pill bg-surface text-slate-ink">
+                {audit.config.repeat_count}× · {audit.config.platforms.length} AI ·{' '}
+                {approvedCount * audit.config.repeat_count * audit.config.platforms.length} lượt gọi
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onTranslateQuestions}
+              disabled={busyAction !== null}
+              className="ui-btn-secondary"
+            >
+              <Languages className="h-3.5 w-3.5" />
+              <span>{translateLabel}</span>
+            </button>
+            <button type="button" onClick={onRegenerate} disabled={busyAction !== null} className="ui-btn-secondary">
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Sinh lại bằng AI</span>
+            </button>
+            {dirty && (
+              <button type="button" onClick={() => onSaveQuestions(draft)} disabled={busyAction !== null} className="ui-btn-secondary">
+                <Save className="h-3.5 w-3.5" />
+                <span>Lưu chỉnh sửa</span>
+              </button>
+            )}
+            <button type="button" onClick={handleSaveAndRun} disabled={busyAction !== null || approvedCount === 0} className="ui-btn-primary">
+              <Play className="h-3.5 w-3.5" />
+              <span>Duyệt & chạy thu thập AI</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1 rounded-pill border border-hairline bg-canvas p-1 w-fit">
+        <button type="button" onClick={() => setCatFilter('ALL')} className={`ui-tab ${catFilter === 'ALL' ? 'ui-tab-active' : ''}`}>
+          Tất cả ({draft.length})
+        </button>
+        {CATEGORIES.map((category) => {
+          const count = draft.filter((question) => question.category === category).length;
+          return (
+            <button key={category} type="button" onClick={() => setCatFilter(category)} className={`ui-tab ${catFilter === category ? 'ui-tab-active' : ''}`}>
+              {CATEGORY_LABELS[category]} ({count})
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="ui-card p-4">
+        <div className="flex items-center gap-2">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-yellow-light text-ink">
+            <Plus className="h-3.5 w-3.5" />
+          </span>
+          <div>
+            <div className="text-[13px] font-semibold text-ink">Thêm câu hỏi</div>
+            <div className="text-[11px] text-muted-ink">Mô phỏng cách khách hàng hỏi AI · tối đa {maxQuestions} câu theo mode.</div>
+          </div>
+        </div>
+        <div className="mt-3 grid gap-2 lg:grid-cols-[1fr_150px_190px_auto]">
+          <input
+            type="text"
+            value={newText}
+            onChange={(event) => setNewText(event.target.value)}
+            placeholder="Nhập câu hỏi..."
+            aria-label="Nội dung câu hỏi mới"
+            className="ui-input"
+          />
+          <select
+            value={newCategory}
+            onChange={(event) => setNewCategory(event.target.value as QuestionCategory)}
+            aria-label="Nhóm câu hỏi mới"
+            className="ui-input"
+          >
+            {CATEGORIES.map((category) => (
+              <option key={category} value={category}>{CATEGORY_LABELS[category]}</option>
+            ))}
+          </select>
+          <select
+            value={newMaxLevel}
+            onChange={(event) => setNewMaxLevel(event.target.value as VisibilityLevel)}
+            aria-label="Mức điểm tối đa câu hỏi mới"
+            className="ui-input"
+          >
+            <option value="recommended">Tối đa: {VISIBILITY_LEVEL_LABELS.recommended}</option>
+            <option value="evaluated">Tối đa: {VISIBILITY_LEVEL_LABELS.evaluated}</option>
+            <option value="positioned">Tối đa: {VISIBILITY_LEVEL_LABELS.positioned}</option>
+          </select>
+          <button
+            type="button"
+            onClick={addCustomQuestion}
+            disabled={draft.length >= maxQuestions}
+            className="ui-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Thêm câu</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        {visibleQuestions.length === 0 ? (
+          <div className="ui-card px-5 py-10 text-center text-sm text-muted-ink">
+            Chưa có câu hỏi nào trong nhóm này.
+          </div>
+        ) : (
+          visibleQuestions.map((question) => (
+            <div key={question.id} className={`ui-card p-4 ${question.approved ? '' : 'opacity-60'}`}>
+              <div className="flex items-start gap-3">
+                <label className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface">
+                  <input
+                    type="checkbox"
+                    checked={question.approved}
+                    onChange={(event) => updateItem(question.id, { approved: event.target.checked })}
+                    aria-label={`Duyệt câu hỏi: ${question.text}`}
+                    className="h-4 w-4 accent-[#1c1c1e]"
+                  />
+                </label>
+                <div className="min-w-0 flex-1">
+                  {question.text_vi && question.text_vi !== question.text ? (
+                    <>
+                      <div className="px-1 text-[9px] font-semibold uppercase tracking-[0.08em] text-muted-ink">
+                        Bản dịch tiếng Việt
+                      </div>
+                      <div className="px-1 text-[13px] font-medium leading-relaxed text-ink">
+                        {question.text_vi}
+                      </div>
+                      <label
+                        htmlFor={`question-original-${question.id}`}
+                        className="mt-2 block px-1 text-[9px] font-semibold uppercase tracking-[0.08em] text-muted-ink"
+                      >
+                        Câu hỏi gốc (ngôn ngữ thị trường)
+                      </label>
+                      <input
+                        id={`question-original-${question.id}`}
+                        type="text"
+                        value={question.text}
+                        onChange={(event) => updateItem(question.id, { text: event.target.value })}
+                        aria-label={`Chỉnh sửa câu hỏi gốc ${question.id}`}
+                        className="w-full rounded-md border border-transparent bg-transparent px-1 py-1 text-[11px] text-slate-ink hover:border-hairline focus:border-brand-blue focus:bg-canvas focus:outline-none"
+                      />
+                    </>
+                  ) : (
+                    <input
+                      type="text"
+                      value={question.text}
+                      onChange={(event) => updateItem(question.id, { text: event.target.value })}
+                      aria-label={`Chỉnh sửa câu hỏi ${question.id}`}
+                      className="w-full rounded-md border border-transparent bg-transparent px-1 py-1 text-[13px] font-medium text-ink hover:border-hairline focus:border-brand-blue focus:bg-canvas focus:outline-none"
+                    />
+                  )}
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <select
+                      value={question.category}
+                      onChange={(event) => updateItem(question.id, { category: event.target.value as QuestionCategory })}
+                      aria-label={`Nhóm cho ${question.id}`}
+                      className="rounded-pill border border-hairline bg-canvas px-2.5 py-1 text-[10px] font-semibold text-slate-ink"
+                    >
+                      {CATEGORIES.map((category) => (
+                        <option key={category} value={category}>{CATEGORY_LABELS[category]}</option>
+                      ))}
+                    </select>
+                    <span className={`ui-pill ${question.has_brand_name ? 'bg-rose-light text-[#600000]' : 'bg-teal-light text-slate-ink'}`}>
+                      {question.has_brand_name ? 'Khách đã biết tên' : 'Khách chưa biết tên'}
+                    </span>
+                    <select
+                      value={question.max_level}
+                      onChange={(event) => updateItem(question.id, { max_level: event.target.value as VisibilityLevel })}
+                      aria-label={`Mức tối đa cho ${question.id}`}
+                      className="rounded-pill border border-hairline bg-canvas px-2.5 py-1 text-[10px] font-semibold text-slate-ink"
+                    >
+                      <option value="recommended">Tối đa: {VISIBILITY_LEVEL_LABELS.recommended}</option>
+                      <option value="evaluated">Tối đa: {VISIBILITY_LEVEL_LABELS.evaluated}</option>
+                      <option value="positioned">Tối đa: {VISIBILITY_LEVEL_LABELS.positioned}</option>
+                    </select>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => deleteItem(question.id)}
+                  className="shrink-0 rounded-pill p-2 text-muted-ink transition-colors hover:bg-coral-light hover:text-[#600000]"
+                  aria-label={`Xóa câu hỏi: ${question.text}`}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}

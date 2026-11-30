@@ -1,0 +1,6 @@
+{
+  "name": "Agentee GEOSpot — GEO Audit",
+  "description": "Nền tảng kiểm toán mức độ sẵn sàng kỹ thuật (D1–D6) và mức độ hiển thị thương hiệu trên công cụ tìm kiếm AI (ChatGPT, Gemini, Claude).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

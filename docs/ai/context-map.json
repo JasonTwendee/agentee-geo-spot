@@ -1,0 +1,833 @@
+{
+  "version": 2,
+  "project": {
+    "name": "Agentee GEOSpot — GEO Audit",
+    "packageManager": "npm",
+    "framework": "Express 4 + React 19 + Vite 8",
+    "stackProfile": "generic",
+    "detectedStack": [
+      "typescript",
+      "nodejs",
+      "express",
+      "react",
+      "vite",
+      "tailwindcss",
+      "cheerio",
+      "@google/genai",
+      "jspdf",
+      "html2canvas-pro",
+      "docker",
+      "nginx"
+    ],
+    "activeProfileReason": "React/Express TypeScript app without a supported named profile; generic navigation indexes are sufficient.",
+    "language": "typescript",
+    "testCommand": "npm test",
+    "lintCommand": "npm run lint",
+    "buildCommand": "npm run build",
+    "typecheckCommand": "npm run lint",
+    "smokeCommand": "npm run dev then GET http://localhost:3000/api/health; Docker: docker compose up -d --build",
+    "notes": "41 tests. Form is URL-only with Low/Medium/High audit levels; brand, aliases, market and industry are auto-detected after crawl. Audits group by domain into a brand process. package-lock.json is authoritative; bun.lock is legacy. Local .env exists (untracked). Docker stack tested locally and deployed to xauusd-bot at /mnt/D/geospot under Tailscale Funnel path /geospot. Not a git repository."
+  },
+  "entrypoints": {
+    "server": {
+      "path": "server.ts",
+      "role": "Express API + Vite dev middleware / production static SPA host",
+      "dev": "npm run dev (tsx server.ts)",
+      "build": "npm run build (vite build + esbuild server.ts -> server.js)",
+      "prod": "npm start (NODE_ENV=production node server.js)",
+      "portEnv": "PORT (default 3000)"
+    },
+    "serverBundle": {
+      "path": "server.js",
+      "role": "Generated ESM bundle of server.ts; requires dist/ and production dependencies",
+      "buildScript": "build:server"
+    },
+    "ui": {
+      "path": "src/main.tsx",
+      "role": "Mounts src/App.tsx into #root",
+      "html": "index.html"
+    }
+  },
+  "modules": {
+    "api": {
+      "path": "server.ts",
+      "responsibility": "Composition root: JSON API routes, background pipeline kickoff, JSON-only API errors, Vite middleware loaded dynamically in dev only, static host in prod.",
+      "keyExports": []
+    },
+    "auditStore": {
+      "path": "server/store.ts",
+      "responsibility": "In-memory audit map with JSON persistence and all pipeline orchestration.",
+      "keyExports": [
+        "auditStore",
+        "getServerCapabilities",
+        "executeCrawlAndQuestionsPipeline",
+        "executeRegenerateQuestions",
+        "executeCollectAnalyzeAndReportPipeline",
+        "executeReanalyzeOnly",
+        "saveHumanQALabel"
+      ]
+    },
+    "crawler": {
+      "path": "server/crawler.ts",
+      "responsibility": "robots.txt/sitemap discovery, bot-UA HTML crawl, rule-based D1–D6 technical scoring.",
+      "keyExports": ["crawlAndAuditWebsite"]
+    },
+    "aiClients": {
+      "path": "server/aiClients.ts",
+      "responsibility": "Gemini/OpenAI/Anthropic/DeepSeek calls, site identity detection, question generation, collection, classification, synthesis, blueprint, pacing/retry/cache.",
+      "keyExports": [
+        "detectSiteIdentityWithLLM",
+        "generateQuestionsWithLLM",
+        "collectSingleAIResponse",
+        "classifyAIResponseWithLLM",
+        "synthesizeActionPlanWithLLM",
+        "generateReportBlueprintWithLLM"
+      ]
+    },
+    "aiHelpers": {
+      "path": "server/aiHelpers.ts",
+      "responsibility": "Pure helpers: model selection, error classification, retry delay parsing, prompts, deterministic fallbacks, Anthropic block handling.",
+      "keyExports": [
+        "ANTHROPIC_CANDIDATE_MODELS",
+        "buildCollectionQueryPrompt",
+        "buildDeterministicFallbackAnalysis",
+        "buildDeterministicFallbackSynthesis",
+        "buildDeterministicFallbackBlueprint",
+        "pickBestAnthropicModel",
+        "extractAnthropicBlocks",
+        "shouldContinueAnthropicTurn",
+        "mergeAnthropicTextTurns"
+      ]
+    },
+    "aiCache": {
+      "path": "server/aiCache.ts",
+      "responsibility": "24h disk cache for responses, classifications and blueprints.",
+      "keyExports": ["aiCache"]
+    },
+    "citationResolver": {
+      "path": "server/citationResolver.ts",
+      "responsibility": "Unwrap redirect wrappers, strip tracking params, probe HTTP liveness, sort citations.",
+      "keyExports": [
+        "resolveAndVerifyCitations",
+        "defaultProbeCitationUrl",
+        "cleanCitationUrl",
+        "isRedirectWrapperUrl",
+        "isCitationHttpStatusAlive"
+      ]
+    },
+    "urlSecurity": {
+      "path": "server/urlSecurity.ts",
+      "responsibility": "SSRF protection: validate public URLs, block private/reserved IPs, validate every redirect hop.",
+      "keyExports": ["validatePublicUrl", "safeFetchPublicUrl", "isBlockedIp"]
+    },
+    "seedData": {
+      "path": "server/seedData.ts",
+      "responsibility": "Built-in Twendee sample audit fallback when data/audits.json is missing or empty.",
+      "keyExports": ["getSeedAudits"]
+    },
+    "domainContracts": {
+      "path": "src/types/audit.ts",
+      "responsibility": "Single source of truth for all shared TypeScript interfaces and union types.",
+      "keyExports": [
+        "AuditRun",
+        "AuditRunConfig",
+        "AuditQuestion",
+        "AIResponseRecord",
+        "ResponseAnalysis",
+        "TechnicalAuditResult",
+        "AuditScores",
+        "ReportSynthesis",
+        "ReportBlueprint"
+      ]
+    },
+    "scoring": {
+      "path": "src/lib/scoring.ts",
+      "responsibility": "Deterministic GEO scoring: visibility points, branded/unbranded, competitor matrix, telemetry, QA agreement.",
+      "keyExports": [
+        "VISIBILITY_LEVEL_POINTS",
+        "computeAuditScores",
+        "calculateAnswerScore",
+        "calculateMarginOfError",
+        "detectBrandMention",
+        "isDomainMatch",
+        "normalizeProviderName",
+        "isSelfProviderName",
+        "buildAppendixEvidenceSummary"
+      ]
+    },
+    "auditLevels": {
+      "path": "src/lib/auditLevels.ts",
+      "responsibility": "Maps Low/Medium/High to question count, repeat/retry, platform cap, crawl pages and search budget; report depth lives in reportDepth.ts.",
+      "keyExports": ["AUDIT_LEVELS", "AUDIT_LEVEL_ORDER", "normalizeAuditLevel", "getAuditLevelConfig", "preferredPlatformsForLevel", "normalizePlatformsForLevel", "getSearchBudget", "estimateResponseCount"]
+    },
+    "reportDepth": {
+      "path": "src/lib/reportDepth.ts",
+      "responsibility": "Mode-specific output depth: competitor/recommendation limits, IAB/technical/category visibility, appendix mode and PDF estimate.",
+      "keyExports": ["REPORT_DEPTHS", "getReportDepth"]
+    },
+    "retrySelection": {
+      "path": "src/lib/retrySelection.ts",
+      "responsibility": "Ranks questions by ambiguity for High selective retry and returns up to the configured limit.",
+      "keyExports": ["scoreRetryCandidates", "selectRetryQuestionIds"]
+    },
+    "siteIdentity": {
+      "path": "src/lib/siteIdentity.ts",
+      "responsibility": "Heuristic brand/alias/market detection and fallback identity for URL-only audits.",
+      "keyExports": [
+        "deriveBrandFromUrl",
+        "deriveAliasesFromBrand",
+        "detectMarketFromText",
+        "buildFallbackSiteIdentity"
+      ]
+    },
+    "pdfPagination": {
+      "path": "src/lib/pdfPagination.ts",
+      "responsibility": "Compute A4 page slices while avoiding mid-row cuts and honoring forced breaks.",
+      "keyExports": ["computePdfPageSlices"]
+    },
+    "pdfExport": {
+      "path": "src/lib/pdfExport.ts",
+      "responsibility": "Client-side DOM→canvas→A4 PDF with running headers, footers and page numbers.",
+      "keyExports": ["exportElementToPdf"]
+    },
+    "uiShell": {
+      "path": "src/App.tsx",
+      "responsibility": "Audit list, selection, 1.8s polling, tab routing and all API action handlers.",
+      "keyExports": []
+    },
+    "uiComponents": {
+      "path": "src/components/",
+      "responsibility": "BrandMark, Sidebar, NewAuditModal, PipelineBanner, OverviewTab, TechnicalTab, QuestionsTab, EvidenceQATab, ActionPlanTab, ReportPdfTab.",
+      "keyExports": []
+    },
+    "customerCopy": {
+      "path": "src/lib/copy.ts",
+      "responsibility": "Replaces legacy English audit terminology in stored narratives and maps D1–D6 to customer-friendly Vietnamese names.",
+      "keyExports": ["friendlyCopy", "dimensionName"]
+    },
+    "dockerImage": {
+      "path": "Dockerfile",
+      "responsibility": "Multi-stage Node 24 build: npm ci, client+server build, production-only runtime, data volume, healthcheck.",
+      "keyExports": []
+    },
+    "composeStack": {
+      "path": "docker-compose.yml",
+      "responsibility": "App + Nginx topology, env file, named data volume, healthcheck-gated startup, configurable host ports.",
+      "keyExports": []
+    },
+    "nginx": {
+      "path": "deploy/nginx/geospot.conf",
+      "responsibility": "Basic auth, reverse proxy, request rate limit, security headers, ACME webroot, TLS-ready blocks.",
+      "keyExports": []
+    },
+    "deployDocs": {
+      "path": "deploy/README.md",
+      "responsibility": "Setup, auth, run, backup, update, TLS and security/cost checklist.",
+      "keyExports": []
+    }
+  },
+  "handlers": {},
+  "controllers": {
+    "api": {
+      "path": "server.ts",
+      "responsibility": "All HTTP route handlers and middleware (validation, JSON errors, SPA fallback)."
+    }
+  },
+  "services": {
+    "crawlAndQuestions": {
+      "path": "server/store.ts",
+      "function": "executeCrawlAndQuestionsPipeline",
+      "responsibility": "crawling status → crawlAndAuditWebsite → questions_ready → generateQuestionsWithLLM → awaiting_approval or failed."
+    },
+    "collectAnalyzeReport": {
+      "path": "server/store.ts",
+      "function": "executeCollectAnalyzeAndReportPipeline",
+      "responsibility": "collecting → analyzing → scoring → reporting → done/partial/failed; concurrency 4; cached AI calls; deterministic + LLM classification."
+    },
+    "questionGeneration": {
+      "path": "server/aiClients.ts",
+      "function": "generateQuestionsWithLLM",
+      "responsibility": "Gemini structured JSON question generation with weighted categories and OpenAI/Anthropic/DeepSeek fallback."
+    },
+    "collection": {
+      "path": "server/aiClients.ts",
+      "function": "collectSingleAIResponse",
+      "responsibility": "One platform/question/repeat call with cache, pacing, retry, citation resolution."
+    },
+    "classification": {
+      "path": "server/aiClients.ts",
+      "function": "classifyAIResponseWithLLM",
+      "responsibility": "Code-based brand/domain checks plus Gemini JSON classification; cached; deterministic fallback in store."
+    },
+    "synthesis": {
+      "path": "server/aiClients.ts",
+      "function": "synthesizeActionPlanWithLLM",
+      "responsibility": "Executive summary + findings + 5–8 action items from precomputed scores; deterministic fallback."
+    },
+    "blueprint": {
+      "path": "server/aiClients.ts",
+      "function": "generateReportBlueprintWithLLM",
+      "responsibility": "Optional pre-audit report outline/KPIs; deterministic fallback always available."
+    },
+    "humanQA": {
+      "path": "server/store.ts",
+      "function": "saveHumanQALabel",
+      "responsibility": "Persist human labels and recompute QA agreement + scores."
+    }
+  },
+  "dataAccess": {
+    "auditsFile": {
+      "path": "data/audits.json",
+      "owner": "server/store.ts",
+      "format": "AuditRun[]",
+      "notes": "Loaded once at boot; rewritten on every mutation; seeds if absent/empty. Sorted newest-first."
+    },
+    "aiCacheFile": {
+      "path": "data/ai-cache.json",
+      "owner": "server/aiCache.ts",
+      "format": "{ responses, classifications, blueprints }",
+      "notes": "24h TTL, 500 entries per bucket, sha256 keys, lazy-loaded."
+    },
+    "citationProbeCache": {
+      "path": "server/citationResolver.ts",
+      "owner": "server/citationResolver.ts",
+      "format": "in-memory Map<url, {expiresAt, result}>",
+      "notes": "30 min TTL, 2000-entry cap."
+    },
+    "dockerVolume": {
+      "path": "geospot_data:/app/data",
+      "owner": "docker-compose.yml",
+      "format": "Docker named volume",
+      "notes": "Persists audits.json and ai-cache.json across container rebuilds."
+    }
+  },
+  "repositories": {
+    "auditStore": {
+      "path": "server/store.ts",
+      "entity": "AuditRun",
+      "operations": ["list", "get", "create", "update", "delete", "load", "persist"],
+      "notes": "Map-backed JSON repository; no DB, no transactions, no multi-process locking."
+    }
+  },
+  "entities": {
+    "AuditRun": {
+      "path": "src/types/audit.ts",
+      "fields": ["id", "is_sample", "config", "status", "progress_message", "error_message", "created_at", "updated_at", "blueprint", "technical", "questions", "responses", "scores", "synthesis"]
+    },
+    "AuditRunConfig": {
+      "path": "src/types/audit.ts",
+      "fields": ["website_url", "brand_name", "brand_aliases", "competitors", "market", "industry", "industry_vi", "business_type", "question_count", "repeat_count", "platforms", "max_crawl_pages", "selected_sections", "audit_level", "retry_question_count", "retry_runs"]
+    },
+    "AuditQuestion": {
+      "path": "src/types/audit.ts",
+      "fields": ["id", "text", "category", "has_brand_name", "max_level", "approved"]
+    },
+    "AIResponseRecord": {
+      "path": "src/types/audit.ts",
+      "fields": ["id", "question_id", "platform", "model", "run_index", "timestamp", "raw_response", "citations", "tokens_in", "tokens_out", "latency_ms", "status", "error_message", "analysis"]
+    },
+    "ResponseAnalysis": {
+      "path": "src/types/audit.ts",
+      "fields": ["brand_mentioned", "brand_position", "visibility_level", "is_top3", "is_top5", "is_top10", "brand_url_cited", "cited_sources", "providers_listed", "answer_type", "brand_attributes", "evidence_quote", "confidence", "human_label", "reviewed"]
+    },
+    "TechnicalAuditResult": {
+      "path": "src/types/audit.ts",
+      "fields": ["total_score", "readiness_tier", "pages_crawled", "robots_txt_found", "robots_blocks_ai", "sitemap_found", "sitemap_urls_count", "dimensions", "checks", "pages", "site_context_summary", "crawled_at"]
+    },
+    "AuditScores": {
+      "path": "src/types/audit.ts",
+      "fields": ["geo_total", "technical_score", "visibility_score", "visibility_ci_margin", "branded_score", "branded_count", "unbranded_score", "unbranded_count", "mentioned_rate", "recommended_rate", "top3_rate", "top5_rate", "top10_rate", "cited_rate", "replaced_rate", "valid_responses_count", "missing_responses_count", "by_platform", "by_category", "competitors", "positive_attributes", "negative_attributes", "telemetry", "qa_agreement"]
+    },
+    "ReportSynthesis": {
+      "path": "src/types/audit.ts",
+      "fields": ["executive_summary", "top_findings", "strengths", "weaknesses", "action_plan", "generated_at"]
+    },
+    "ReportBlueprint": {
+      "path": "src/types/audit.ts",
+      "fields": ["executive_value_pitch", "proposed_sections", "target_kpis", "sample_queries_preview", "generated_at"]
+    },
+    "HumanReviewLabel": {
+      "path": "src/types/audit.ts",
+      "fields": ["brand_mentioned", "visibility_level", "is_top3", "reviewed_at", "notes"]
+    }
+  },
+  "dtos": {
+    "NewAuditInput": {
+      "fields": ["website_url", "audit_level", "platforms[]"],
+      "server": "server.ts POST /api/audits",
+      "notes": "UI form only sends these. Brand, aliases, market, industry are auto-detected after crawl; competitors come from AI responses."
+    },
+    "CreateAuditRequest": {
+      "fields": ["website_url", "audit_level?", "platforms[]", "brand_name?", "brand_aliases[]?", "competitors[]?", "market?", "industry?", "blueprint?"],
+      "server": "server.ts POST /api/audits"
+    },
+    "BlueprintRequest": {
+      "fields": ["website_url", "brand_name?", "industry?", "market?", "competitors[]?", "platforms[]?"],
+      "server": "server.ts POST /api/report-blueprint"
+    },
+    "QuestionsUpdateRequest": {
+      "fields": ["questions: AuditQuestion[]"],
+      "server": "server.ts PUT /api/audits/:id/questions"
+    },
+    "QARequest": {
+      "fields": ["responseId", "brand_mentioned", "visibility_level", "is_top3", "notes"],
+      "server": "server.ts POST /api/audits/:id/qa"
+    }
+  },
+  "contracts": {
+    "AuditStatus": {
+      "path": "src/types/audit.ts",
+      "values": ["created", "crawling", "questions_ready", "awaiting_approval", "collecting", "analyzing", "scoring", "reporting", "done", "failed", "partial"]
+    },
+    "AIPlatform": {
+      "path": "src/types/audit.ts",
+      "values": ["gemini", "chatgpt", "claude", "deepseek"]
+    },
+    "QuestionCategory": {
+      "path": "src/types/audit.ts",
+      "values": ["brand", "comparison", "category", "buying_advice", "problem_solving"]
+    },
+    "VisibilityLevel": {
+      "path": "src/types/audit.ts",
+      "values": ["recommended", "evaluated", "positioned", "linked", "mentioned", "source_only", "absent"]
+    },
+    "TechDimensionCode": {
+      "path": "src/types/audit.ts",
+      "values": ["D1", "D2", "D3", "D4", "D5", "D6"]
+    },
+    "AuditLevel": {
+      "path": "src/types/audit.ts",
+      "values": ["low", "medium", "high"]
+    }
+  },
+  "routes": {
+    "health": {
+      "method": "GET",
+      "path": "/api/health",
+      "file": "server.ts",
+      "handler": "getServerCapabilities",
+      "auth": false,
+      "output": "{ ok, capabilities }"
+    },
+    "listAudits": {
+      "method": "GET",
+      "path": "/api/audits",
+      "file": "server.ts",
+      "handler": "auditStore.list",
+      "auth": false,
+      "output": "{ audits: AuditListItem[] }"
+    },
+    "getAudit": {
+      "method": "GET",
+      "path": "/api/audits/:id",
+      "file": "server.ts",
+      "handler": "auditStore.get",
+      "auth": false,
+      "output": "{ audit: AuditRun }"
+    },
+    "createBlueprint": {
+      "method": "POST",
+      "path": "/api/report-blueprint",
+      "file": "server.ts",
+      "handler": "generateReportBlueprintWithLLM",
+      "auth": false,
+      "output": "{ blueprint: ReportBlueprint }"
+    },
+    "createAudit": {
+      "method": "POST",
+      "path": "/api/audits",
+      "file": "server.ts",
+      "handler": "auditStore.create + executeCrawlAndQuestionsPipeline",
+      "auth": false,
+      "background": true,
+      "output": "201 { audit: AuditRun }"
+    },
+    "recrawlAudit": {
+      "method": "POST",
+      "path": "/api/audits/:id/crawl",
+      "file": "server.ts",
+      "handler": "executeCrawlAndQuestionsPipeline",
+      "auth": false,
+      "background": true,
+      "output": "202 { ok, audit }"
+    },
+    "regenerateQuestions": {
+      "method": "POST",
+      "path": "/api/audits/:id/questions/generate",
+      "file": "server.ts",
+      "handler": "executeRegenerateQuestions",
+      "auth": false,
+      "output": "{ questions, audit }"
+    },
+    "saveQuestions": {
+      "method": "PUT",
+      "path": "/api/audits/:id/questions",
+      "file": "server.ts",
+      "handler": "auditStore.update",
+      "auth": false,
+      "output": "{ audit }"
+    },
+    "runAudit": {
+      "method": "POST",
+      "path": "/api/audits/:id/run",
+      "file": "server.ts",
+      "handler": "executeCollectAnalyzeAndReportPipeline",
+      "auth": false,
+      "background": true,
+      "output": "202 { ok, audit }"
+    },
+    "reanalyzeAudit": {
+      "method": "POST",
+      "path": "/api/audits/:id/reanalyze",
+      "file": "server.ts",
+      "handler": "executeReanalyzeOnly",
+      "auth": false,
+      "output": "{ audit }"
+    },
+    "saveQA": {
+      "method": "POST",
+      "path": "/api/audits/:id/qa",
+      "file": "server.ts",
+      "handler": "saveHumanQALabel",
+      "auth": false,
+      "output": "{ audit }"
+    },
+    "synthesizeAudit": {
+      "method": "POST",
+      "path": "/api/audits/:id/synthesize",
+      "file": "server.ts",
+      "handler": "synthesizeActionPlanWithLLM",
+      "auth": false,
+      "output": "{ audit }"
+    },
+    "deleteAudit": {
+      "method": "DELETE",
+      "path": "/api/audits/:id",
+      "file": "server.ts",
+      "handler": "auditStore.delete",
+      "auth": false,
+      "output": "{ ok: true }"
+    },
+    "apiFallback": {
+      "method": "ANY",
+      "path": "/api/*",
+      "file": "server.ts",
+      "handler": "404 JSON middleware + error middleware",
+      "auth": false,
+      "output": "{ error }"
+    },
+    "spa": {
+      "method": "GET",
+      "path": "/*",
+      "file": "server.ts",
+      "handler": "Vite middleware (dev) / express.static + index.html (prod)",
+      "auth": false,
+      "output": "HTML/assets"
+    }
+  },
+  "jobs": {
+    "crawlAndQuestions": {
+      "file": "server/store.ts",
+      "function": "executeCrawlAndQuestionsPipeline",
+      "trigger": "POST /api/audits, POST /api/audits/:id/crawl",
+      "persistence": "none (in-memory promise); status persisted after each phase",
+      "failure": "status=failed + error_message"
+    },
+    "collectAnalyzeReport": {
+      "file": "server/store.ts",
+      "function": "executeCollectAnalyzeAndReportPipeline",
+      "trigger": "POST /api/audits/:id/run",
+      "persistence": "none (in-memory promise); responses persisted periodically",
+      "concurrency": 4,
+      "failure": "status=failed or partial with missing responses excluded"
+    },
+    "reanalyze": {
+      "file": "server/store.ts",
+      "function": "executeReanalyzeOnly",
+      "trigger": "POST /api/audits/:id/reanalyze",
+      "persistence": "awaited request; updates store once",
+      "failure": "HTTP 500; no partial write"
+    }
+  },
+  "integrations": {
+    "gemini": {
+      "file": "server/aiClients.ts",
+      "sdk": "@google/genai",
+      "models": ["gemini-3.1-flash-lite", "gemini-4-hydrogen (fallback)"],
+      "features": ["googleSearch grounding", "JSON response schema", "ThinkingLevel.LOW"],
+      "env": "GEMINI_API_KEY"
+    },
+    "openai": {
+      "file": "server/aiClients.ts",
+      "api": "https://api.openai.com/v1/responses",
+      "models": ["gpt-4.1-mini", "gpt-4o-mini (fallback)"],
+      "features": ["web_search tool", "prompt_cache_key"],
+      "env": "OPENAI_API_KEY"
+    },
+    "anthropic": {
+      "file": "server/aiClients.ts",
+      "api": "https://api.anthropic.com/v1/messages",
+      "modelDiscovery": "GET /v1/models",
+      "models": ["claude-haiku-5-5", "claude-haiku-4-5-20251001", "claude-haiku-4-5", "claude-sonnet-4-6", "claude-sonnet-5-5", "claude-sonnet-5", "claude-sonnet-4-5-20250929"],
+      "features": ["prompt caching", "web_search tool", "pause_turn/max_tokens continuation", "thinking disabled when supported"],
+      "env": "ANTHROPIC_API_KEY"
+    },
+    "deepseek": {
+      "file": "server/aiClients.ts",
+      "endpoints": ["https://api.deepseek.com/anthropic/v1/messages", "https://api.deepseek.com/responses", "https://api.deepseek.com/v1/tools/search", "https://api.deepseek.com/chat/completions"],
+      "models": ["deepseek-flash", "deepseek-chat"],
+      "features": ["three-layer web search fallback"],
+      "env": "DEEPSEEK_API_KEY"
+    },
+    "citationProbe": {
+      "file": "server/citationResolver.ts",
+      "targets": ["vertexaisearch.cloud.google.com", "google.com/url", "bing.com/ck/*", "arbitrary citation URLs"],
+      "features": ["HEAD then GET fallback", "meta-refresh/JS redirect parse", "tracking param strip", "30min probe cache"]
+    },
+    "websiteFetch": {
+      "file": "server/crawler.ts",
+      "userAgent": "Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)",
+      "targets": ["robots.txt", "sitemap.xml", "sitemap_index.xml", "crawled pages", "citation links"]
+    }
+  },
+  "configuration": {
+    "packageJson": {
+      "path": "package.json",
+      "notes": "Name is still react-example; scripts dev/start/build/preview/clean/lint."
+    },
+    "envExample": {
+      "path": ".env.example",
+      "notes": "GEMINI_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY, DEEPSEEK_API_KEY, APP_URL."
+    },
+    "viteConfig": {
+      "path": "vite.config.ts",
+      "notes": "React + Tailwind plugins, @ alias to repo root, optional HMR disable, copies src/assets to dist."
+    },
+    "tsConfig": {
+      "path": "tsconfig.json",
+      "notes": "ES2022, bundler resolution, react-jsx, allowImportingTsExtensions, noEmit, excludes dist."
+    },
+    "metadata": {
+      "path": "metadata.json",
+      "notes": "AI Studio app metadata; declares server-side Gemini capability."
+    },
+    "indexHtml": {
+      "path": "index.html",
+      "notes": "Vietnamese lang, fonts, SEO/OG tags, #root."
+    },
+    "dockerfile": {
+      "path": "Dockerfile",
+      "notes": "node:24-bookworm-slim; deps/build/runtime stages; prod deps only; /app/data volume; healthcheck."
+    },
+    "dockerCompose": {
+      "path": "docker-compose.yml",
+      "notes": "app + nginx; env_file .env; geospot_data volume; HTTP_PORT/HTTPS_PORT substitution."
+    },
+    "dockerIgnore": {
+      "path": ".dockerignore",
+      "notes": "Excludes node_modules, dist, server.js, data, .env, docs, deploy, PDFs."
+    },
+    "nginxConfig": {
+      "path": "deploy/nginx/geospot.conf",
+      "notes": "Basic auth, 300r/m limit, 600s proxy timeouts, ACME webroot, commented TLS blocks."
+    },
+    "deployReadme": {
+      "path": "deploy/README.md",
+      "notes": "Env, htpasswd, run, backup, update, SSL, security and cost."
+    },
+    "nvmrc": {
+      "path": ".nvmrc",
+      "notes": "Node 24."
+    },
+    "serverDeploy": {
+      "path": "deploy/server/",
+      "notes": "Server compose (image-only, bind data on /mnt/D/geospot/data, Nginx 0.0.0.0:8080 for tailnet/LAN with basic auth), deploy script, and xauusd-bot coexistence notes. Public HTTPS via Tailscale Funnel path /geospot on 443; Vite base /geospot/."
+    },
+    "gcpDeploy": {
+      "path": "deploy/gcp/",
+      "notes": "GCP Compute Engine deployment: GitHub Actions builds/pushes GHCR image, VM pulls on boot via systemd; persistent data disk; instance schedule 09:00-19:00 Asia/Ho_Chi_Minh; Docker restart policies + health timer; update/rollback scripts. See deploy/gcp/README.md."
+    }
+  },
+  "surfaces": {
+    "workspaceTabs": {
+      "path": "src/App.tsx",
+      "tabs": ["progress", "overview", "technical", "questions", "evidence", "action-plan", "report"],
+      "notes": "Brand-level Progress tab plus original audit tabs: Tổng quan / Kỹ thuật / Câu hỏi / Bằng chứng / Kế hoạch, and separate Report PDF button; mobile tab strip."
+    },
+    "overview": {
+      "path": "src/components/OverviewTab.tsx",
+      "notes": "Direct diagnosis hero, 4 KPI tiles, top 3 issues, top 3 next actions, competitor matrix, technical snippet, detail sections."
+    },
+    "technical": {
+      "path": "src/components/TechnicalTab.tsx",
+      "notes": "D1–D6 dimension summary, criterion table, audited pages table, recheck action."
+    },
+    "questions": {
+      "path": "src/components/QuestionsTab.tsx",
+      "notes": "Approve/edit/add/delete questions, regenerate, save, run collection."
+    },
+    "evidenceQA": {
+      "path": "src/components/EvidenceQATab.tsx",
+      "notes": "Raw AI answers, citations with alive/dead badges, filters, human QA form, reanalyze."
+    },
+    "actionPlan": {
+      "path": "src/components/ActionPlanTab.tsx",
+      "notes": "Executive summary, strengths/weaknesses, prioritized action table, category filter, resynthesize."
+    },
+    "reportPdf": {
+      "path": "src/components/ReportPdfTab.tsx",
+      "notes": "Print-ready A4 report with optional appendix; PDF/print/JSON export."
+    },
+    "exports": {
+      "path": "src/lib/pdfExport.ts",
+      "formats": ["PDF (raster A4)", "browser print", "JSON audit dump"]
+    }
+  },
+  "tests": {
+    "scoring": {
+      "source": "src/lib/scoring.ts",
+      "test": "src/lib/scoring.test.ts",
+      "count": 6
+    },
+    "pdfPagination": {
+      "source": "src/lib/pdfPagination.ts",
+      "test": "src/lib/pdfPagination.test.ts",
+      "count": 3
+    },
+    "auditLevels": {
+      "source": "src/lib/auditLevels.ts",
+      "test": "src/lib/auditLevels.test.ts",
+      "count": 3
+    },
+    "siteIdentity": {
+      "source": "src/lib/siteIdentity.ts",
+      "test": "src/lib/siteIdentity.test.ts",
+      "count": 4
+    },
+    "urlSecurity": {
+      "source": "server/urlSecurity.ts",
+      "test": "server/urlSecurity.test.ts",
+      "count": 2
+    },
+    "aiHelpers": {
+      "source": "server/aiHelpers.ts",
+      "test": "server/aiHelpers.test.ts",
+      "count": 11
+    },
+    "citationResolver": {
+      "source": "server/citationResolver.ts",
+      "test": "server/citationResolver.test.ts",
+      "count": 4
+    },
+    "e2e": {
+      "path": "test/e2e/",
+      "status": "missing",
+      "notes": "No e2e suite; only AI Studio screenshots in .aistudio/artifacts."
+    }
+  },
+  "scripts": {
+    "dev": {
+      "command": "tsx server.ts",
+      "purpose": "Run API + Vite middleware"
+    },
+    "start": {
+      "command": "node server.js",
+      "purpose": "Production start",
+      "risk": "Requires npm run build first"
+    },
+    "start:prod": {
+      "command": "NODE_ENV=production node server.js",
+      "purpose": "Explicit production start"
+    },
+    "start:tsx": {
+      "command": "tsx server.ts",
+      "purpose": "TS fallback start without bundling"
+    },
+    "build": {
+      "command": "vite build && npm run build:server",
+      "purpose": "Build SPA to dist/ and bundle server.js"
+    },
+    "build:server": {
+      "command": "esbuild server.ts --bundle --platform=node --format=esm --target=node24 --outfile=server.js --packages=external",
+      "purpose": "Bundle the Express server for Node 24"
+    },
+    "preview": {
+      "command": "vite preview",
+      "purpose": "Preview built SPA only"
+    },
+    "lint": {
+      "command": "tsc --noEmit",
+      "purpose": "Typecheck"
+    },
+    "test": {
+      "command": "tsx --test src/lib/scoring.test.ts src/lib/pdfPagination.test.ts src/lib/auditLevels.test.ts src/lib/siteIdentity.test.ts server/urlSecurity.test.ts server/aiHelpers.test.ts server/citationResolver.test.ts",
+      "purpose": "Run 33 unit tests"
+    },
+    "verify": {
+      "command": "npm run lint && npm test && npm run build",
+      "purpose": "Full local gate"
+    },
+    "clean": {
+      "command": "rm -rf dist server.js",
+      "purpose": "Remove build output"
+    }
+  },
+  "verification": {
+    "commands": [
+      {
+        "name": "typecheck",
+        "command": "npm run lint",
+        "requires": "node_modules installed"
+      },
+      {
+        "name": "unit tests",
+        "command": "npm test",
+        "requires": "node_modules installed"
+      },
+      {
+        "name": "build",
+        "command": "npm run build",
+        "requires": "node_modules installed"
+      },
+      {
+        "name": "smoke",
+        "command": "npm run dev && curl -s http://localhost:3000/api/health",
+        "requires": "node_modules installed; PORT free"
+      },
+      {
+        "name": "docker smoke",
+        "command": "docker compose up -d --build && curl -u admin:<password> http://localhost/api/health",
+        "requires": "Docker + Compose; .env; deploy/nginx/.htpasswd; ports free"
+      }
+    ],
+    "currentStatus": "PASS locally and on xauusd-bot server: lint, 58/58 tests, build, production server.js, Docker image, Nginx basic auth, URL + Low/Medium/High form with a multi-select provider selector (ChatGPT/Claude/DeepSeek) and select-all, auto brand/market detection, brand-centric sidebar (grouped by domain), Progress tab with GEO history/delta, brand deep links, original tab titles (Tổng quan/Kỹ thuật/Câu hỏi/Bằng chứng/Kế hoạch), 4-step sequential audit banner, GEOSpot radar logo + deep-teal/yellow palette + Be Vietnam Pro, friendly copy layer replacing Branded/Unbranded (technical terms stay English), Vietnamese-first D1–D6 labels with English terms in parentheses, brand-type-aware technical checks (local_service/B2B software) with category-specific third-party platforms, technical-only recrawl endpoint, direct unbranded diagnosis block, market-language questions with Vietnamese translations via the Dịch sang tiếng Việt endpoint/button, entity-grounded collection prompts that include website/address to avoid same-name confusion, direct Overview hero with red-highlighted strengths/weaknesses (weaknesses first), IAB AI Visibility 4P panel (Presence/Prominence/Portrayal/Persuasion) with Exploratory/Directional grade and disclosure, collapsible Executive Summary, 24h response cache with fresh=true bypass, measured-at timestamp and Đo lại AI action, Gemini Google Search auto-enabled when GEMINI_API_KEY is present and GEMINI_SEARCH_READY=true, PDF export 3–14 pages by mode including one-page executive summary + 1.1/1.2/1.3 + the unbranded diagnosis block, toast feedback, audit prefetch/cache, scroll-to-top on tab change, gzip + immutable asset cache, PDF export progress overlay, subpath /geospot/. Live demo shows Lisa Nguyen Beauty 3 audits: Claude Medium recrawled 65.6/100 and 3-platform Medium 59.9/100, with a Low 3-platform audit awaiting approval; its technical score rose from 68 to 90 after brand-type-aware checks (LocalBusiness/BeautySalon accepted, Google Business Profile/Facebook/Instagram/TikTok instead of LinkedIn/Wikipedia). Twendee has 11 completed audits: 42.5 → 48.4 → 48.9 → 51.8 → 42.8 → 45.0 → 46.4 → 51.9 → 71.3 → 64.2 → 59.5, including the new Low 2-AI snapshot, High 1-AI selective-retry validation, and 3-platform Medium; category-specific synthesis keeps B2B platforms for Twendee and local platforms for Lisa. DataForSEO Google Maps is integrated for local brands: one $0.002 call per local audit, 7-day cache, Lisa profile 5.0/5 with 350 reviews, rendered in Overview/PDF; B2B audits skip the call. Dynamic attributes, industry, Maps category and evidence quotes are translated to Vietnamese; raw evidence remains in JSON/Evidence while PDF shows Vietnamese translations, and user-facing copy no longer mentions cache. OpenAI web search is the default collection provider; OpenRouter DeepSeek V4.1 Flash :online is validated 10/10 as the cheaper collection alternative (~$0.35 vs ~$0.69 per Medium). Claude personal key sk-ant-usr- is active and verified via x-api-key, Gemini text works but Google Search grounding returns 429, and OpenCode Go DeepSeek is used for question generation/classification/synthesis (no live search). Response/classification/blueprint caches are 24h by default; the Đo lại AI action passes fresh=true to bypass cache. Mode optimization: Low = 10 questions/1 run/2 AI default (user may choose up to 3)/20–30 responses/Top 3/3 actions/no appendix (PDF 3–4 pages, ~$0.22–0.33); Medium = 25/1/3/75/Top 5/10 recommendations/appendix (PDF 7–9, ~$0.80–1.05); High = 50/1 plus adaptive retry of up to 10 ambiguous questions ×2/3 AI/max 210/Top 10/full evidence (PDF 10–14, ~$2.24–2.99). Report depth is deterministic (reportDepth.ts), scores across modes are not directly comparable. DataForSEO facts are fed into question generation; hybrid classification skips LLM for clearly irrelevant brand-absent answers; search budget is 1 for Low/Medium and 2 for High. Partial responses are persisted during collection and stale audits auto-resume after a restart, recovering already-paid responses from cache; classification now skips Gemini when OpenCode already returned JSON, avoiding 429 retry stalls. Active-audit polling bypasses the 5-minute audit cache so the pipeline banner updates to awaiting_approval and shows the run CTA. Deployed at https://xauusd-bot.tailec308e.ts.net/geospot/ behind Tailscale Funnel; data on /mnt/D/geospot/data; xauusd-bot remains healthy."
+  },
+  "protectedPaths": {
+    "critical": [
+      "src/lib/scoring.ts",
+      "src/types/audit.ts",
+      "server/urlSecurity.ts",
+      "server/store.ts",
+      "server/crawler.ts"
+    ],
+    "sensitive": [
+      "data/audits.json",
+      "data/ai-cache.json",
+      ".env",
+      ".env.example",
+      "deploy/nginx/.htpasswd",
+      "deploy/nginx/.initial-password",
+      "deploy/certs/",
+      "server/seedData.ts"
+    ],
+    "integration": [
+      "server/aiClients.ts",
+      "server/aiHelpers.ts",
+      "server/citationResolver.ts",
+      "server.ts",
+      "Dockerfile",
+      "docker-compose.yml",
+      "deploy/nginx/geospot.conf"
+    ]
+  }
+}

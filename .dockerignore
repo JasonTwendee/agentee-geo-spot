@@ -1,0 +1,15 @@
+node_modules
+dist
+server.js
+data
+.aistudio
+docs
+deploy
+.git
+.gitignore
+coverage
+*.log
+*.pdf
+*.md
+.env
+.env.*

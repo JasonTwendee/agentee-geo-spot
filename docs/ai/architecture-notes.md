@@ -1,0 +1,115 @@
+# Architecture Notes
+
+## System Shape
+
+Single Node process:
+- `server.ts` exposes JSON APIs, Vite middleware in dev, static SPA in production.
+- `AuditStore` keeps all audits in memory and mirrors them to `data/audits.json`.
+- Long-running pipelines are fire-and-forget promises; the UI polls `GET /api/audits/:id` every 1.8s.
+- AI calls happen server-side; the browser only sees audit state and capability booleans.
+
+## End-to-End Flow
+
+1. **Create** (`POST /api/audits`)
+   - Form chỉ cần URL + mức độ audit (Low/Medium/High). Brand, aliases, market, industry được nhận diện tự động sau crawl; competitors để AI phát hiện qua câu trả lời.
+   - Sidebar nhóm audit theo brand domain; brand có nhiều lần audit và tab Tiến trình theo dõi delta/score history.
+  - Validate URL through `validatePublicUrl` (DNS + private IP checks).
+  - Map level: Low 10 câu/1 lượt/10 trang · Medium 25/2/20 · High 50/3/30.
+  - Persist run (`status=created`) and kick `executeCrawlAndQuestionsPipeline`.
+2. **Crawl + questions**
+   - `status=crawling`; fetch `robots.txt` (AI bot block detection) and sitemap(s).
+   - Crawl up to `max_crawl_pages` with bot UA `ChatGPT-User/1.0`; skip non-HTML; follow internal links only from 2xx/3xx pages.
+   - Score D1–D6; then auto-detect site identity (brand, aliases, market, industry) via LLM with heuristic fallback; `status=questions_ready`.
+   - `generateQuestionsWithLLM` (Gemini first, fallback providers) with weighted categories; `status=awaiting_approval`.
+3. **Approve** (`PUT /questions`)
+   - Sanitizes fields; `has_brand_name` forced true for brand/comparison.
+4. **Collect** (`POST /run`)
+   - Requires ≥1 approved question; clears previous responses.
+   - Tasks = approved questions × selected platforms × repeat_count; concurrency 4.
+   - Each call: 24h cache lookup → provider call with per-platform pacing and retry → citation resolution.
+5. **Analyze**
+   - For each successful response: cache lookup → code checks (`detectBrandMention`, `is_brand_domain`) → Gemini JSON classification → deterministic fallback if LLM fails.
+   - Classification prompt receives code-derived brand/domain facts.
+6. **Score**
+   - `computeAuditScores` with technical score + responses; human labels override model fields when reviewed.
+7. **Synthesize**
+   - LLM summary/action plan from precomputed numbers; deterministic fallback if all providers fail.
+   - Final status `done`, `partial` (some failed calls), or `failed`.
+8. **Report**
+   - `ReportPdfTab` renders A4 HTML, exports raster PDF via html2canvas + jsPDF, supports print and JSON dump.
+
+## Technical Scoring (100 points)
+
+| Code | Dimension | Max | Main checks |
+|---|---|---|---|
+| D1 | Technical AI Readiness | 20 | robots bot access, static HTML content, sitemap, JSON-LD, PDF dependence |
+| D2 | Content Architecture for RAG | 25 | FAQ/question headings, BLUF intro, standalone chunks, tables/lists, acronym explanations |
+| D3 | CITABLE Score | 25 | internal linking/orphans, Organization/WebSite/Author schema, commercial schema, About page, brand consistency |
+| D4 | Data Density & Information Gain | 15 | numbers per 500 words, external citations, expert quotes, proprietary data/case studies |
+| D5 | Entity & Brand Signals | 10 | Organization + sameAs, LinkedIn/Wiki/review platforms, title + meta description |
+| D6 | Content Freshness | 5 | dateModified/meta modified, recent visible year |
+
+- `total_score` = sum of dimension scores; readiness tiers: `<20 Kritisch`, `<40 Đầu tiên`, `<60 Đang xây dựng`, `<80 Vững`, `>=80 Gần như sẵn sàng`.
+- All checks are rule-based; no LLM in the crawler.
+
+## Visibility Scoring
+
+- Level points: recommended 100, evaluated 80, positioned 65, linked 50, mentioned 35, source_only 15, absent 0.
+- `answer_score = achieved_points / question.max_level_points × 100`.
+- `visibility_score` = mean of valid answer scores.
+- Failed calls (`status !== success`) are excluded from all denominators.
+- Branded = brand/comparison questions; unbranded = category/buying_advice/problem_solving.
+- CI margin uses repeat-run means when >1 run, otherwise per-answer spread.
+- Rates: mentioned, recommended, top3/5/10, cited domain, replaced (competitor listed while brand absent).
+- Competitors aggregated from `providers_listed`, normalized names, self row forced in.
+- `GEO Total = 0.4 × Technical + 0.6 × Visibility`.
+- Human QA labels override model fields, then scores are recomputed.
+
+## AI Provider Strategy
+
+- **Gemini**: primary for question generation, classification, synthesis, blueprint; `ThinkingLevel.LOW`, JSON schemas; fallback model on quota/404.
+- **OpenAI**: Responses API with `web_search`; fallback Chat Completions; model fallback.
+- **Anthropic**: discovers available models per key (10-min cache), prefers Haiku 5.5 → 4.5 → Sonnet; prompt caching; web_search; continues on `pause_turn`/`max_tokens` (max 2 turns).
+- **DeepSeek**: three fallback paths to guarantee web search; model varies by path.
+- **Cross-provider fallback**: `callFallbackJsonProvider` tries OpenAI → DeepSeek → Anthropic when Gemini cannot produce JSON.
+- **Pacing**: minimum 1100ms between Gemini dispatches, 250ms for others.
+- **Retry**: only retryable errors (429/5xx/network); honors `retryDelay`; 2 retries max.
+- **Cache**: 24h disk cache keyed by platform/prompt/URL/run and by brand+question+raw response+citations.
+
+## Production Deployment
+
+- `npm run build` produces `dist/` (SPA) and `server.js` (esbuild ESM bundle of `server.ts`, external packages).
+- Vite is dynamically imported only in the non-production branch, so the production image does not install it.
+- Runtime dependencies are only `express`, `cheerio`, `@google/genai`, `dotenv`; build/UI packages are devDependencies.
+- `Dockerfile` is multi-stage: `node:24-bookworm-slim`, `npm ci`, build, then a runtime stage with production dependencies only (~316 MB image).
+- `docker-compose.yml` runs `app` + `nginx`; the app is not published directly, only Nginx is.
+- Nginx enforces basic auth, rate limiting (`300r/m`, burst 100), security headers, 600s proxy timeouts for LLM routes, and ACME webroot.
+- Persistent state is the named volume `geospot_data` mounted at `/app/data`.
+- Local host port 80 is already used by another service, so local Compose uses `HTTP_PORT=8080` / `HTTPS_PORT=8443`; server defaults remain 80/443.
+- Server deployment (`xauusd-bot`): app/config/data in `/mnt/D/geospot`; data bind mount on the 140 GB partition; Nginx binds `0.0.0.0:8080` (tailnet/LAN, basic auth); Tailscale Funnel shares **443** with xauusd-bot using path **`/geospot`**. Vite base is `/geospot/` for that image; API calls use `import.meta.env.BASE_URL`. Containers `geospot-app` / `geospot-nginx` are separate from xauusd.
+- Deploy/update via `deploy/deploy-to-server.sh` (build locally, `docker save | ssh | docker load`, then `docker compose up -d`).
+- Deploy/backup/TLS instructions: `deploy/README.md`; server-specific notes: `deploy/server/README.md`.
+
+## Security
+
+- `validatePublicUrl` rejects non-http(s), credentials in URL, localhost/.local/.internal, private/reserved IPv4 and IPv6, resolves DNS and checks every address.
+- `safeFetchPublicUrl` validates every redirect hop manually (max 3 by default), with per-request timeout.
+- Citation probes also go through the SSRF guard.
+- The app has no auth or rate limiting; production must be behind Nginx basic auth and HTTPS. Do not publish port 3000.
+
+## Known Gotchas
+
+1. `npm start` requires `server.js`; run `npm run build` first (the Docker image does).
+2. Production Node must be 24 (`@google/genai` requires >=22; `html2canvas-pro` declares >=24).
+3. Pipelines are not durable: restarting the server mid-run leaves `collecting`/`analyzing` stuck.
+4. File persistence has no locking; concurrent writers or multiple processes can lose data.
+5. `executeReanalyzeOnly` has no per-item fallback around `classifyAIResponseWithLLM`; one thrown error aborts the request.
+6. UI polling stops at `failed`; failed runs need manual retry via `/crawl` or `/run`.
+7. PDF is raster (large, non-selectable text); a server-side Playwright PDF route remains a backlog item.
+8. `GEMINI_API_KEY` placeholder `MY_GEMINI_API_KEY` is treated as missing.
+9. `data/audits.json` currently contains one sample; deleting it causes seed regeneration on next boot.
+10. The repo has no git history, so diff-based incremental indexing is unavailable.
+11. `README.md` is the current quickstart; `HANDOFF.md` is a pre-deployment technical snapshot with a deployment banner.
+12. Docker Compose bind-mounts `deploy/nginx/.htpasswd`; if the file is missing, Docker may create a directory instead. Run `deploy/init.sh` or generate it before `docker compose up`.
+13. The Vite client bundle is ~1.2MB minified (~360KB gzip); no code splitting yet.
+14. The Docker image excludes `.env` and `data/`; secrets and state come from Compose env and the volume.

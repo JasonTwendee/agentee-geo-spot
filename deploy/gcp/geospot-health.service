@@ -1,0 +1,9 @@
+[Unit]
+Description=GEOSpot container health check
+After=geospot-compose.service docker.service
+Wants=geospot-compose.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/geospot/deploy/gcp/healthcheck.sh
+Nice=10

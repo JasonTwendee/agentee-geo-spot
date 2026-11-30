@@ -1,0 +1,77 @@
+const REPLACEMENTS: Array<[RegExp, string]> = [
+  [/\bBranded\b/gi, 'Khách đã biết tên'],
+  [/\bUnbranded\b/gi, 'Khách chưa biết tên'],
+  [/\bGEO Total Score\b/gi, 'Điểm GEO'],
+  [/\bGEO Total\b/gi, 'Điểm GEO'],
+  [/\bVisibility Score\b/gi, 'Mức độ hiển thị trên AI'],
+  [/\bAI Visibility\b/gi, 'Mức độ hiển thị trên AI'],
+  [/\bTechnical Readiness\b/gi, 'Điểm kỹ thuật'],
+  [/\bAction Plan\b/gi, 'Kế hoạch hành động'],
+  [/\bVisibility\b/gi, 'Mức độ hiển thị'],
+  [/\bNo official website found\b/gi, 'Không tìm thấy website chính thức'],
+  [/\bNo official website or price list found\b/gi, 'Không tìm thấy website chính thức hoặc bảng giá'],
+  [/\bNo price list found\b/gi, 'Không tìm thấy bảng giá'],
+  [/\bDirectory listings are inconsistent\b/gi, 'Thông tin danh bạ không nhất quán'],
+  [/\bNot a top-tier name in most 2026 rankings\b/gi, 'Không thuộc nhóm dẫn đầu trong hầu hết bảng xếp hạng 2026'],
+  [/\bNo price list found\b/gi, 'Không tìm thấy bảng giá'],
+  [/\bNo official website found\b/gi, 'Không tìm thấy website chính thức'],
+  [/\bDirectory listings are inconsistent\b/gi, 'Thông tin danh bạ không nhất quán'],
+  [/\binconsistent company size reporting\b/gi, 'Thông tin quy mô công ty không nhất quán'],
+  [/\bless track record\b/gi, 'Ít thành tích được ghi nhận'],
+  [/\bless published evidence\b/gi, 'Ít bằng chứng công khai'],
+  [/\bsmaller player\b/gi, 'Thương hiệu nhỏ hơn'],
+  [/\bless scale\b/gi, 'Quy mô nhỏ hơn'],
+  [/\bcheapest\b/gi, 'Rẻ nhất'],
+  [/\bspecific reviews for bridal nail art are limited\b/gi, 'Ít đánh giá cụ thể cho dịch vụ nail cô dâu'],
+  [/\bno complete official service menu\b/gi, 'Chưa có menu dịch vụ chính thức đầy đủ'],
+  [/\bno prices\b/gi, 'Chưa có giá'],
+  [/\bTiệm nail\b/gi, 'Tiệm làm móng'],
+  [/\bNail salon\b/gi, 'Tiệm làm móng'],
+  [/\bNail & Beauty Salon\b/gi, 'Tiệm làm móng & làm đẹp'],
+  [/\bNail and Beauty Services\b/gi, 'Dịch vụ làm móng và làm đẹp'],
+  [/\bTiệm làm móng & Beauty\b/gi, 'Tiệm làm móng & làm đẹp'],
+];
+
+/**
+ * Replaces the two legacy labels that customers did not understand.
+ * Technical terms (GEO, Technical Readiness, AI Visibility, Action Plan,
+ * Schema, robots.txt, Sitemap) stay in English.
+ */
+export function friendlyCopy(text: string): string {
+  return REPLACEMENTS.reduce((value, [pattern, replacement]) => value.replace(pattern, replacement), text);
+}
+
+export function marketLabel(market: string): string {
+  return market
+    .replace(/\bEnglish\b/gi, 'Tiếng Anh')
+    .replace(/\bVietnamese\b/gi, 'Tiếng Việt')
+    .replace(/\bGlobal\b/gi, 'Toàn cầu');
+}
+
+/** Vietnamese-first labels for the six technical dimensions; English term stays in parentheses. */
+export const TECHNICAL_DIMENSION_LABELS: Record<string, string> = {
+  D1: 'Nền tảng kỹ thuật cho AI (Technical AI Readiness)',
+  D2: 'Cấu trúc nội dung cho RAG (Content Architecture for RAG)',
+  D3: 'Điểm trích dẫn (CITABLE Score)',
+  D4: 'Mật độ dữ liệu & giá trị thông tin (Data Density & Information Gain)',
+  D5: 'Tín hiệu thực thể & thương hiệu (Entity & Brand Signals)',
+  D6: 'Độ mới nội dung (Content Freshness)',
+};
+
+/** Compact labels for the PDF chart, where long labels would overflow. */
+export const TECHNICAL_DIMENSION_SHORT_LABELS: Record<string, string> = {
+  D1: 'Nền tảng kỹ thuật AI',
+  D2: 'Cấu trúc nội dung RAG',
+  D3: 'Điểm trích dẫn',
+  D4: 'Mật độ dữ liệu',
+  D5: 'Tín hiệu thương hiệu',
+  D6: 'Độ mới nội dung',
+};
+
+export function technicalDimensionLabel(code: string, fallback: string): string {
+  return TECHNICAL_DIMENSION_LABELS[code] ?? fallback;
+}
+
+export function technicalDimensionShortLabel(code: string, fallback: string): string {
+  return TECHNICAL_DIMENSION_SHORT_LABELS[code] ?? fallback;
+}

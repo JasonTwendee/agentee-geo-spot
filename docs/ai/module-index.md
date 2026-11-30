@@ -1,0 +1,52 @@
+# Module Index
+
+## Modules
+
+| Module | Path | Controllers | Services | Providers | Related Tests | Notes |
+|---|---|---|---|---|---|---|
+| API server | `server.ts` | Express routes | pipeline orchestrators | - | - | Composition root; JSON 404/error handlers; Vite/static host |
+| Audit store | `server/store.ts` | - | `executeCrawlAndQuestionsPipeline`, `executeCollectAnalyzeAndReportPipeline`, `executeRegenerateQuestions`, `executeReanalyzeOnly`, `saveHumanQALabel` | - | - | In-memory Map + JSON file; concurrency helper; capabilities |
+| Crawler | `server/crawler.ts` | - | `crawlAndAuditWebsite` | `cheerio`, `safeFetchPublicUrl` | - | robots/sitemap, bot-UA crawl, D1–D6 rule checks (100 pts) |
+| AI clients | `server/aiClients.ts` | - | `detectSiteIdentityWithLLM`, `generateQuestionsWithLLM`, `collectSingleAIResponse`, `classifyAIResponseWithLLM`, `synthesizeActionPlanWithLLM`, `generateReportBlueprintWithLLM` | Gemini SDK, OpenAI/Anthropic/DeepSeek REST | - | Provider fallbacks, pacing, retry, cache, citations |
+| AI helpers | `server/aiHelpers.ts` | - | prompt builder, model picker, error classifiers, deterministic fallbacks, synthesis sanitization, Anthropic block parser | - | `server/aiHelpers.test.ts` | Pure helpers; no network except none |
+| AI cache | `server/aiCache.ts` | - | `aiCache` singleton (`get/setResponse`, `get/setClassification`, `get/setBlueprint`) | - | - | 24h TTL, 500 entries/bucket, sha256 keys, `data/ai-cache.json` |
+| Citation resolver | `server/citationResolver.ts` | - | `resolveAndVerifyCitations`, `defaultProbeCitationUrl` | `safeFetchPublicUrl` | `server/citationResolver.test.ts` | Unwraps Google/Bing redirects, strips tracking, probes liveness |
+| URL security | `server/urlSecurity.ts` | - | `validatePublicUrl`, `safeFetchPublicUrl`, `isBlockedIp` | node:dns, fetch | `server/urlSecurity.test.ts` | SSRF guard; manual redirects; private IPv4/IPv6 blocking |
+| Seed data | `server/seedData.ts` | - | `getSeedAudits` | - | - | Complete Twendee sample (10 questions, 12 responses) |
+| Domain contracts | `src/types/audit.ts` | - | - | - | - | Single source of truth for all shared shapes |
+| API base helper | `src/lib/api.ts` | - | `apiUrl`, `parseAuditIdFromPath`, `getAuditIdFromPath`, `setAuditPath` | - | - | Prefixes `/api/...` with Vite `BASE_URL`; supports deep links `/geospot/audit-<id>` |
+| Scoring engine | `src/lib/scoring.ts` | - | `computeAuditScores`, `calculateAnswerScore`, `calculateMarginOfError`, `detectBrandMention`, `isDomainMatch`, `normalizeProviderName`, `buildAppendixEvidenceSummary` | - | `src/lib/scoring.test.ts` | Deterministic, pure; GEO = 0.4 tech + 0.6 visibility |
+| PDF pagination | `src/lib/pdfPagination.ts` | - | `computePdfPageSlices` | - | `src/lib/pdfPagination.test.ts` | Avoids slicing rows/keep-blocks; honors forced breaks |
+| Toast feedback | `src/components/Toast.tsx` | - | - | - | - | ToastProvider + useToast; auto-dismiss 4.2s, success/error/info, aria-live |
+| PDF export | `src/lib/pdfExport.ts` | - | `exportElementToPdf` | `html2canvas-pro`, `jspdf` | - | Raster A4 export with page slices, progress callback, page count return |
+| UI shell | `src/App.tsx` | - | - | - | - | State, polling, tab routing, audit cache/prefetch, toasts, scroll reset, brand deep links, all API action handlers |
+| Sidebar | `src/components/Sidebar.tsx` | - | - | - | - | Audit list, statuses, delete, score legend, mobile drawer |
+| New audit modal | `src/components/NewAuditModal.tsx` | - | - | - | - | URL-only + Low/Medium/High; brand/market/competitors auto-detected; no platform picker |
+| Brand grouping | `src/lib/brands.ts` | - | `brandKeyFromUrl`, `groupAuditsByBrand`, `brandProgressHistory`, `auditLevelLabel` | - | `src/lib/brands.test.ts` | Groups audits by domain into brand process; computes latest/previous/delta |
+| Progress tab | `src/components/ProgressTab.tsx` | - | - | - | - | Brand-level GEO chart, metric deltas, audit history, create-next-audit CTA |
+| Customer copy | `src/lib/copy.ts` | - | `friendlyCopy` | - | - | Replaces legacy Branded/Unbranded labels; keeps technical terms English |
+| IAB metrics | `src/lib/iab.ts` | - | `buildIabMetrics`, `iabMeasurementGrade` | - | `src/lib/iab.test.ts` | 4P metrics (Presence/Prominence/Portrayal/Persuasion) + Exploratory/Directional grade |
+| IAB panel | `src/components/IabPanel.tsx` | - | - | - | - | Compact Overview 4P cards + detailed report disclosure/methodology |
+| Strengths/weaknesses | `src/components/StrengthsWeaknesses.tsx` | - | - | - | - | Red-highlighted weaknesses first, strengths second; shared by Overview and PDF report |
+| Audit levels | `src/lib/auditLevels.ts` | - | `getAuditLevelConfig`, `normalizeAuditLevel` | - | `src/lib/auditLevels.test.ts` | Low 10×1×10, Medium 25×2×20, High 50×3×30 |
+| Site identity | `src/lib/siteIdentity.ts` | - | `deriveBrandFromUrl`, `deriveAliasesFromBrand`, `detectMarketFromText`, `buildFallbackSiteIdentity` | - | `src/lib/siteIdentity.test.ts` | Heuristic fallback for URL-only audits |
+| Pipeline banner | `src/components/PipelineBanner.tsx` | - | - | - | - | 4-step sequential audit banner + run/retry actions |
+| Overview tab | `src/components/OverviewTab.tsx` | - | - | - | - | Direct diagnosis hero, KPI strip, red weaknesses, IAB 4P, action plan, competitor matrix, detail sections |
+| Technical tab | `src/components/TechnicalTab.tsx` | - | - | - | - | D1–D6 summary/checks, audited-page table, recheck |
+| Questions tab | `src/components/QuestionsTab.tsx` | - | - | - | - | Inline edit/add/delete/approve, regenerate, save, run |
+| Evidence/QA tab | `src/components/EvidenceQATab.tsx` | - | - | - | - | Raw answers, citations with liveness, confidence filters, human labels, reanalyze |
+| Action plan tab | `src/components/ActionPlanTab.tsx` | - | - | - | - | Executive summary, strengths/weaknesses, prioritized items, category filter, re-synthesize |
+| Report tab | `src/components/ReportPdfTab.tsx` | - | - | - | - | Print-ready A4 report with 1.1 strengths/weaknesses, 1.2 IAB 4P, 1.3 summary, technical, visibility, competitor, Action Plan, methodology, appendix |
+| Data files | `data/audits.json`, `data/ai-cache.json` | - | - | - | - | Runtime state; do not hand-edit while server runs |
+| Docker image | `Dockerfile`, `.dockerignore` | - | - | - | - | Node 24 multi-stage build; runtime `node server.js`; `/app/data` volume |
+| Compose stack | `docker-compose.yml` | - | - | - | - | `app` + `nginx`; healthcheck; named volume `geospot_data`; configurable host ports |
+| Nginx config | `deploy/nginx/geospot.conf` | - | - | - | - | Basic auth, reverse proxy, rate limit, TLS-ready blocks, ACME webroot |
+| Deploy docs | `deploy/README.md` | - | - | - | - | Env, auth, run, backup, update, TLS, cost/security checklist |
+
+## Constraints
+
+- `src/lib/scoring.ts` and `src/types/audit.ts` are shared by server and client; changes affect both builds and tests.
+- Provider model names/config live in `server/aiClients.ts`; do not hardcode keys.
+- All new user-supplied URLs must go through `server/urlSecurity.ts`.
+- `npm start` requires `server.js`; run `npm run build` first (Docker does this automatically).
+- Production Node is **24**; the Gemini SDK requires Node >=22.
