@@ -1,7 +1,7 @@
 # GEOSpot — Demo, chi phí & chiến lược provider
 
 > Cập nhật: **30/11/2026**  
-> Live demo: `https://xauusd-bot.tailec308e.ts.net/geospot/` (basic auth — mật khẩu gửi riêng)  
+> Live demo: `https://agentee-geo-spot.tailec308e.ts.net/` (basic auth — mật khẩu gửi riêng)  
 > Demo brand: **Twendee**, **Lisa Nguyen Beauty**
 
 ---

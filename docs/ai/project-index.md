@@ -96,7 +96,7 @@ High-level AI-readable map of the Agentee GEOSpot "GEO Audit" app.
 - Reference PDFs: `../../../Twendee GEO-Audit.pdf`, `../../../geospot-report-twendee-software.pdf`, `../../../Agentee GEOSpot – Giới thiệu sản phẩm.pdf`
 - Deployment: `../../deploy/README.md`
 - Demo input/output/cost: `../../DEMO_PACKET.md`
-- Server-specific: `../../deploy/server/README.md`
+- GCP deployment: `../../deploy/gcp/README.md`
 - UI audit + Miro direction: `../../UI-AUDIT.md`
 - Architecture notes: `architecture-notes.md`
 - Protected paths: `protected-files.md`

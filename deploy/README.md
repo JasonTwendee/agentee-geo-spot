@@ -61,7 +61,7 @@ Nếu deploy dưới subpath (ví dụ `/geospot/`), build với:
 docker build --build-arg VITE_BASE_PATH=/geospot/ -t geospot-app:latest .
 ```
 
-Nginx config đã có sẵn location `/geospot/`; xem `deploy/server/README.md` cho mô hình chạy cạnh `xauusd-bot`.
+Nginx config đã có sẵn location `/geospot/`; với GCP dùng root domain/Tailscale Serve hoặc đổi `VITE_BASE_PATH` tương ứng.
 
 Kiểm tra:
 

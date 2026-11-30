@@ -33,5 +33,5 @@ npx tsx --test src/lib/scoring.test.ts src/lib/pdfPagination.test.ts src/lib/aud
 ## Gaps
 
 - No automated tests for `server/store.ts` pipelines, `server/crawler.ts` checks, `server/aiClients.ts` provider fallbacks, or React components.
-- No e2e suite; manual Docker smoke tests covered: health, UI, basic auth, crawl, DeepSeek+Claude dual-platform full pipeline (10/10 success), scoring, synthesis, QA, restart persistence, subpath build (`/geospot/`), and deployment on xauusd-bot.
+- No e2e suite; manual Docker smoke tests covered: health, UI, basic auth, crawl, DeepSeek+Claude dual-platform full pipeline (10/10 success), scoring, synthesis, QA, restart persistence, subpath build (`/geospot/`), and deployment on GCP `agentee-geo-spot` with Tailscale Funnel.
 - `npm test` requires dependencies installed.

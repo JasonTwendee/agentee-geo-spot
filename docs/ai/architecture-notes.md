@@ -84,11 +84,11 @@ Single Node process:
 - `Dockerfile` is multi-stage: `node:24-bookworm-slim`, `npm ci`, build, then a runtime stage with production dependencies only (~316 MB image).
 - `docker-compose.yml` runs `app` + `nginx`; the app is not published directly, only Nginx is.
 - Nginx enforces basic auth, rate limiting (`300r/m`, burst 100), security headers, 600s proxy timeouts for LLM routes, and ACME webroot.
-- Persistent state is the named volume `geospot_data` mounted at `/app/data`.
+- Persistent state is `/app/data`; local Compose uses named volume `geospot_data`, GCP uses bind mount `/opt/geospot-data`.
 - Local host port 80 is already used by another service, so local Compose uses `HTTP_PORT=8080` / `HTTPS_PORT=8443`; server defaults remain 80/443.
-- Server deployment (`xauusd-bot`): app/config/data in `/mnt/D/geospot`; data bind mount on the 140 GB partition; Nginx binds `0.0.0.0:8080` (tailnet/LAN, basic auth); Tailscale Funnel shares **443** with xauusd-bot using path **`/geospot`**. Vite base is `/geospot/` for that image; API calls use `import.meta.env.BASE_URL`. Containers `geospot-app` / `geospot-nginx` are separate from xauusd.
-- Deploy/update via `deploy/deploy-to-server.sh` (build locally, `docker save | ssh | docker load`, then `docker compose up -d`).
-- Deploy/backup/TLS instructions: `deploy/README.md`; server-specific notes: `deploy/server/README.md`.
+- Production deployment is GCP Compute Engine `agentee-geo-spot` (asia-southeast1-b): repo `/opt/geospot`, data `/opt/geospot-data`, Docker Compose, image `ghcr.io/jasontwendee/agentee-geo-spot:latest`, Nginx bound to `127.0.0.1:8080`, public URL via Tailscale Funnel at `https://agentee-geo-spot.tailec308e.ts.net/`.
+- Build/push via GitHub Actions to GHCR; VM pulls image on boot or via `deploy/gcp/update.sh`.
+- Deploy/backup/TLS instructions: `deploy/README.md`; GCP runbook: `deploy/gcp/README.md`.
 
 ## Security
 

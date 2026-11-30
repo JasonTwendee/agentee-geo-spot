@@ -72,7 +72,7 @@ Production: `npm run build` → `NODE_ENV=production node server.js`. Docker doe
 
 - Dependencies installed; `dist/` and `server.js` built.
 - Local `.env` exists (untracked, 600); only `ANTHROPIC_API_KEY` is active. DeepSeek was disabled after `402 Insufficient Balance`; OpenAI has no credits; Gemini absent.
-- Docker stack tested locally and deployed on `xauusd-bot` at `/mnt/D/geospot`; public HTTPS via Tailscale Funnel path `/geospot` on 443; Claude-only demo audit 20/20 success. xauusd-bot unaffected.
-- Not a git repository.
+- Docker stack is built by GitHub Actions into GHCR and runs on GCP `agentee-geo-spot`; public HTTPS via Tailscale Funnel at `https://agentee-geo-spot.tailec308e.ts.net/`. Data on `/opt/geospot-data`; systemd + Docker restart policies.
+- GitHub repo: `JasonTwendee/agentee-geo-spot` (public).
 - `bun.lock` exists but `bun` is not installed; use npm.
 - Full reference docs live in the parent folder (`GEOSpot_MVP_GEO-Audit.md`, `HANDOFF.md`, PDFs).

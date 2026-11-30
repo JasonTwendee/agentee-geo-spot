@@ -87,7 +87,7 @@ docker compose up -d --build
 - App + Nginx basic auth + volume dữ liệu `geospot_data`.
 - Mặc định Nginx mở port 80/443; đổi `HTTP_PORT`/`HTTPS_PORT` trong `.env` nếu bị chiếm.
 - Hướng dẫn đầy đủ (TLS, backup, update, bảo mật): [`deploy/README.md`](deploy/README.md).
-- Deploy cạnh `xauusd-bot` dưới subpath `/geospot/`: [`deploy/server/README.md`](deploy/server/README.md).
+- Deploy GCP + GitHub Actions + Tailscale: [`deploy/gcp/README.md`](deploy/gcp/README.md).
 
 > App không có auth/rate limit riêng. Không publish trực tiếp port 3000; luôn đặt sau Nginx basic auth + HTTPS.
 
