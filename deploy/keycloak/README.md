@@ -39,6 +39,24 @@ Kiểm tra:
 curl -s https://agentee-geo-spot.tailec308e.ts.net:8443/realms/master/.well-known/openid-configuration | head
 ```
 
+## Giao diện đăng nhập
+
+Theme `geospot` nằm trong `deploy/keycloak/themes/geospot` và được mount vào
+container tại `/opt/keycloak/themes/geospot`. Bật theme cho realm:
+
+```bash
+kcadm.sh update realms/geospot -s loginTheme=geospot \
+  -s internationalizationEnabled=true \
+  -s 'supportedLocales=["vi","en"]' -s defaultLocale=vi
+```
+
+Sau khi sửa `login.ftl`/CSS, phải **recreate** container Keycloak (không chỉ
+restart) để xóa theme resource cache:
+
+```bash
+docker compose up -d --force-recreate keycloak
+```
+
 ## Tạo realm/client
 
 Chạy `kcadm.sh` trong container:

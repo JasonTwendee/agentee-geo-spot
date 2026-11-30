@@ -47,6 +47,8 @@ services:
       JAVA_OPTS_APPEND: "-Xms128m -Xmx448m -XX:MaxMetaspaceSize=192m"
     ports:
       - "127.0.0.1:${KEYCLOAK_HTTP_PORT:-8090}:8080"
+    volumes:
+      - ./themes/geospot:/opt/keycloak/themes/geospot:ro
     mem_limit: 768m
     networks:
       - default

@@ -244,6 +244,7 @@ export function createAuthRouter() {
         nonce,
         code_challenge: codeChallenge,
         code_challenge_method: 'S256',
+        ui_locales: 'vi',
       });
       res.redirect(url.href);
     } catch (err) {
