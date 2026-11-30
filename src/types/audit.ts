@@ -172,6 +172,7 @@ export interface ResponseAnalysis {
 
 export interface AIResponseRecord {
   id: string;
+  org_id?: string;
   question_id: string;
   platform: AIPlatform;
   model: string;
@@ -336,6 +337,7 @@ export interface DetectedSiteIdentity {
 
 export interface AuditRun {
   id: string;
+  org_id?: string;
   is_sample?: boolean;
   config: AuditRunConfig;
   status: AuditStatus;

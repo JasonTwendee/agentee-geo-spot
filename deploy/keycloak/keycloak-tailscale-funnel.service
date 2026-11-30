@@ -1,0 +1,13 @@
+[Unit]
+Description=Ensure Keycloak Tailscale Funnel on 8443
+After=tailscaled.service network-online.target keycloak-compose.service
+Wants=tailscaled.service network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 60); do tailscale status >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1'
+ExecStart=/usr/bin/tailscale funnel --bg --https=8443 http://127.0.0.1:8090
+
+[Install]
+WantedBy=multi-user.target

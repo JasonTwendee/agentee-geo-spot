@@ -19,6 +19,11 @@ deploy/acme/*
 # GCP runtime env/tokens
 deploy/gcp/*.env
 !deploy/gcp/geospot.env.example
+
+# Keycloak runtime secrets
+deploy/keycloak/.env
+deploy/keycloak/app-oidc.env
+deploy/keycloak/.initial-credentials
 data/
 backups/
 .aistudio/

@@ -46,6 +46,10 @@ class AuditStore {
         if (Array.isArray(list) && list.length > 0) {
           let upgraded = false;
           for (const run of list) {
+            if (!run.org_id) {
+              run.org_id = process.env.DEFAULT_ORG_ID?.trim() || 'twendee';
+              upgraded = true;
+            }
             if (!run.config.audit_level) {
               run.config.audit_level = inferAuditLevel(run.config);
               upgraded = true;
@@ -87,6 +91,7 @@ class AuditStore {
       if (seed.synthesis) {
         seed.synthesis = sanitizeReportSynthesis(seed.synthesis);
       }
+      if (!seed.org_id) seed.org_id = process.env.DEFAULT_ORG_ID?.trim() || 'twendee';
       this.audits.set(seed.id, seed);
     }
     this.persist();
@@ -112,15 +117,25 @@ class AuditStore {
     );
   }
 
+  listForOrg(orgId: string): AuditRun[] {
+    const fallbackOrg = process.env.DEFAULT_ORG_ID?.trim() || 'twendee';
+    return this.list().filter((run) => (run.org_id ?? fallbackOrg) === orgId);
+  }
+
   get(id: string): AuditRun | undefined {
     return this.audits.get(id);
   }
 
-  create(config: AuditRunConfig, blueprint?: AuditRun['blueprint']): AuditRun {
+  create(
+    config: AuditRunConfig,
+    blueprint?: AuditRun['blueprint'],
+    orgId?: string
+  ): AuditRun {
     const id = `audit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const now = new Date().toISOString();
     const run: AuditRun = {
       id,
+      org_id: orgId || process.env.DEFAULT_ORG_ID?.trim() || 'twendee',
       config,
       status: 'created',
       progress_message: 'Đã khởi tạo phiên kiểm toán mới.',
@@ -472,7 +487,7 @@ function recoverResponsesForRun(
 ): AIResponseRecord[] {
   const recovered = new Map<string, AIResponseRecord>();
   const createdMs = new Date(run.created_at).getTime();
-  const candidates = [...run.responses, ...aiCache.listResponses()];
+  const candidates = [...run.responses, ...aiCache.listResponses(run.org_id)];
   for (const response of candidates) {
     const responseMs = new Date(response.timestamp).getTime();
     if (
@@ -580,6 +595,7 @@ export async function executeCollectAnalyzeAndReportPipeline(
         entity: collectionEntity,
         searchBudget: getSearchBudget(resolvedLevel),
         bypassCache: Boolean(options.fresh),
+        orgId: run.org_id,
       });
       collectedResponses.push(resp);
       if (collectedResponses.length % 2 === 0 || collectedResponses.length === allTasks.length) {
@@ -625,6 +641,7 @@ export async function executeCollectAnalyzeAndReportPipeline(
           questionText: q.text,
           responseRecord: resp,
           config: run.config,
+          orgId: run.org_id,
         });
         collectedResponses[respIdx] = { ...resp, analysis };
       } catch {
@@ -688,6 +705,7 @@ export async function executeCollectAnalyzeAndReportPipeline(
           entity: collectionEntity,
           searchBudget: getSearchBudget(resolvedLevel),
           bypassCache: Boolean(options.fresh),
+          orgId: run.org_id,
         });
         collectedResponses.push(resp);
         if (collectedResponses.length % 2 === 0) {
@@ -719,6 +737,7 @@ export async function executeCollectAnalyzeAndReportPipeline(
             questionText: q.text,
             responseRecord: resp,
             config: run.config,
+            orgId: run.org_id,
           });
           collectedResponses[respIdx] = { ...resp, analysis };
         } catch {
@@ -846,6 +865,7 @@ export async function executeReanalyzeOnly(auditId: string): Promise<AuditRun | 
       questionText: q.text,
       responseRecord: resp,
       config: run.config,
+      orgId: run.org_id,
     });
     // Preserve any existing human QA review
     if (resp.analysis?.reviewed && resp.analysis.human_label) {

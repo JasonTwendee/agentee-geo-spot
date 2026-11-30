@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FileText, Loader2, Menu, Plus } from 'lucide-react';
+import { ChevronDown, FileText, Loader2, LogOut, Menu, Plus, Settings, Shield } from 'lucide-react';
 import { ActionPlanTab } from './components/ActionPlanTab';
+import { AdminModal } from './components/AdminModal';
 import { BrandMark } from './components/BrandMark';
 import { EvidenceQATab } from './components/EvidenceQATab';
 import { NewAuditModal } from './components/NewAuditModal';
@@ -23,6 +24,7 @@ import type {
   NewAuditInput,
   ServerCapabilities,
 } from './types/audit';
+import type { MeResponse } from './types/auth';
 
 type WorkspaceTab =
   | 'progress'
@@ -77,6 +79,9 @@ export default function App() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
+  const [me, setMe] = useState<MeResponse | null>(null);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   const brands = useMemo(() => groupAuditsByBrand(audits), [audits]);
   const activeBrand = useMemo(
@@ -90,6 +95,31 @@ export default function App() {
   const auditBrandMetric = auditMomentum !== null ? { delta: auditMomentum } : undefined;
   const providerReady =
     capabilities.gemini || capabilities.chatgpt || capabilities.claude || capabilities.deepseek;
+  const userInitials = (me?.user.name || me?.user.email || '?')
+    .trim()
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+  const canManageOrg = Boolean(me && (me.user.is_super_admin || me.user.org_role === 'org_admin'));
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch(apiUrl('/api/me'));
+        if (!res.ok) return;
+        const data = (await res.json()) as MeResponse;
+        if (!cancelled) setMe(data);
+      } catch {
+        // The global 401 handler or the page auth middleware handles expiry.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const auditCacheRef = useRef<Map<string, { audit: AuditRun; at: number }>>(new Map());
 
@@ -521,6 +551,85 @@ export default function App() {
               >
                 <Plus className="h-4 w-4" />
               </button>
+              {me && (
+                <div className="relative">
+                  {userMenuOpen && (
+                    <div
+                      className="fixed inset-0 z-10"
+                      aria-hidden="true"
+                      onClick={() => setUserMenuOpen(false)}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setUserMenuOpen((current) => !current)}
+                    className="relative z-20 flex items-center gap-2 rounded-pill border border-hairline bg-canvas px-2 py-1.5 text-left hover:bg-surface"
+                    aria-label="Tài khoản và tổ chức"
+                    aria-expanded={userMenuOpen}
+                  >
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-[10px] font-bold text-white">
+                      {userInitials}
+                    </span>
+                    <span className="hidden min-w-0 lg:block">
+                      <span className="block max-w-[150px] truncate text-[11px] font-semibold text-ink">
+                        {me.organization?.name ?? me.user.org_id}
+                      </span>
+                      <span className="block max-w-[150px] truncate text-[9px] text-muted-ink">
+                        {me.user.email}
+                      </span>
+                    </span>
+                    <ChevronDown className="h-3.5 w-3.5 text-muted-ink" />
+                  </button>
+
+                  {userMenuOpen && (
+                    <div className="absolute right-0 top-full z-20 mt-2 w-72 overflow-hidden rounded-card border border-hairline bg-canvas shadow-modal">
+                      <div className="border-b border-hairline px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">
+                            {userInitials}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate text-[12px] font-semibold text-ink">
+                              {me.user.name || me.user.email}
+                            </div>
+                            <div className="truncate text-[10px] text-muted-ink">{me.user.email}</div>
+                          </div>
+                        </div>
+                        <div className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-ink">
+                          <Shield className="h-3 w-3 text-brand" />
+                          {me.user.is_super_admin
+                            ? 'Super admin'
+                            : me.user.org_role === 'org_admin'
+                            ? 'Quản trị tổ chức'
+                            : 'Thành viên'}
+                          <span className="text-muted-ink">·</span>
+                          {me.organization?.name ?? me.user.org_id}
+                        </div>
+                      </div>
+                      {canManageOrg && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUserMenuOpen(false);
+                            setAdminOpen(true);
+                          }}
+                          className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[12px] font-semibold text-ink hover:bg-surface"
+                        >
+                          <Settings className="h-4 w-4 text-brand" />
+                          Quản trị tổ chức
+                        </button>
+                      )}
+                      <a
+                        href="/auth/logout"
+                        className="flex w-full items-center gap-2 border-t border-hairline px-4 py-2.5 text-left text-[12px] font-semibold text-[#8a1c1c] hover:bg-coral-light/30"
+                      >
+                        <LogOut className="h-4 w-4" />
+                        Đăng xuất
+                      </a>
+                    </div>
+                  )}
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => setActiveTab('report')}
@@ -743,6 +852,10 @@ export default function App() {
         onClose={() => setNewModalOpen(false)}
         onSubmit={handleCreateAudit}
       />
+
+      {me && canManageOrg && (
+        <AdminModal open={adminOpen} me={me} onClose={() => setAdminOpen(false)} />
+      )}
     </div>
   );
 }

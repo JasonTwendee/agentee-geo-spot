@@ -22,6 +22,24 @@ import {
 } from './server/store.ts';
 import { validatePublicUrl } from './server/urlSecurity.ts';
 import {
+  createAuthRouter,
+  getSessionUser,
+  mePayload,
+  requireApiAuth,
+  requireOrgAdmin,
+  requirePageAuth,
+  requireSuperAdmin,
+  sessionMiddleware,
+  setSessionOrg,
+} from './server/auth.ts';
+import { orgStore, type OrgRole } from './server/orgStore.ts';
+import {
+  createKeycloakUser,
+  resetKeycloakPassword,
+  setKeycloakUserEnabled,
+} from './server/keycloakAdmin.ts';
+import { canAccessAudit } from './server/tenancy.ts';
+import {
   getAuditLevelConfig,
   inferAuditLevel,
   normalizeAuditLevel,
@@ -31,6 +49,7 @@ import { deriveBrandFromUrl } from './src/lib/siteIdentity.ts';
 import type {
   AIPlatform,
   AuditQuestion,
+  AuditRun,
   AuditRunConfig,
   HumanReviewLabel,
   ReportBlueprint,
@@ -39,17 +58,286 @@ import type {
 
 const PORT = Number(process.env.PORT) || 3000;
 
+function findAccessibleAudit(req: express.Request, id: string): AuditRun | undefined {
+  const user = getSessionUser(req);
+  if (!user) return undefined;
+  const run = auditStore.get(id);
+  if (!run || !canAccessAudit(run, user.org_id)) return undefined;
+  return run;
+}
+
+function requireAudit(req: express.Request, res: express.Response): AuditRun | null {
+  const run = findAccessibleAudit(req, req.params.id);
+  if (!run) {
+    res.status(404).json({ error: 'Không tìm thấy phiên kiểm toán.' });
+    return null;
+  }
+  return run;
+}
+
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '2mb' }));
+  app.use(sessionMiddleware());
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, capabilities: getServerCapabilities() });
   });
 
-  app.get('/api/audits', (_req, res) => {
-    const runs = auditStore.list().map((r) => ({
+  app.use('/auth', createAuthRouter());
+
+  app.get('/api/me', requireApiAuth, (req, res) => {
+    res.json(mePayload(req));
+  });
+
+  app.post('/api/me/org', requireApiAuth, (req, res) => {
+    const user = getSessionUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Chưa đăng nhập.' });
+      return;
+    }
+    if (!user.is_super_admin) {
+      res.status(403).json({ error: 'Chỉ super admin mới có thể đổi tổ chức.' });
+      return;
+    }
+    const org = orgStore.getOrganization(String(req.body?.org_id ?? ''));
+    if (!org) {
+      res.status(404).json({ error: 'Không tìm thấy tổ chức.' });
+      return;
+    }
+    setSessionOrg(req, org.id);
+    res.json(mePayload(req));
+  });
+
+  app.use('/api', requireApiAuth);
+
+  app.get('/api/admin/orgs', requireSuperAdmin, (_req, res) => {
+    res.json({ organizations: orgStore.listOrganizations() });
+  });
+
+  app.post('/api/admin/orgs', requireSuperAdmin, async (req, res) => {
+    try {
+      const name = String(req.body?.name ?? '').trim();
+      const slug = String(req.body?.slug ?? '').trim();
+      const adminEmail = String(req.body?.admin_email ?? '').trim().toLowerCase();
+      const adminName = String(req.body?.admin_name ?? '').trim() || adminEmail.split('@')[0];
+      const password = String(req.body?.temp_password ?? '');
+      if (!name || !adminEmail) {
+        res.status(400).json({ error: 'Vui lòng nhập tên tổ chức và email admin.' });
+        return;
+      }
+      if (password.length < 8) {
+        res.status(400).json({ error: 'Mật khẩu tạm phải có ít nhất 8 ký tự.' });
+        return;
+      }
+      const existingMember = orgStore.findMemberByEmail(adminEmail);
+      if (existingMember) {
+        res.status(400).json({
+          error: `Email ${adminEmail} đã thuộc tổ chức ${existingMember.org_id}.`,
+        });
+        return;
+      }
+      const org = orgStore.createOrganization({ name, slug });
+      const keycloakUser = await createKeycloakUser({
+        email: adminEmail,
+        name: adminName,
+        password,
+        temporary: true,
+        orgId: org.id,
+        orgRole: 'org_admin',
+      });
+      const member = orgStore.addMember({
+        org_id: org.id,
+        email: adminEmail,
+        name: adminName,
+        role: 'org_admin',
+        keycloak_sub: keycloakUser.id,
+      });
+      res.status(201).json({ organization: org, member });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Không tạo được tổ chức.',
+      });
+    }
+  });
+
+  app.get('/api/admin/users', requireOrgAdmin, (req, res) => {
+    const actor = getSessionUser(req);
+    if (!actor) {
+      res.status(401).json({ error: 'Chưa đăng nhập.' });
+      return;
+    }
+    const targetOrgId = actor.is_super_admin
+      ? String(req.query.org_id ?? actor.org_id)
+      : actor.org_id;
+    const org = orgStore.getOrganization(targetOrgId);
+    if (!org) {
+      res.status(404).json({ error: 'Không tìm thấy tổ chức.' });
+      return;
+    }
+    res.json({ organization: org, members: orgStore.listMembers(org.id) });
+  });
+
+  app.post('/api/admin/users', requireOrgAdmin, async (req, res) => {
+    try {
+      const actor = getSessionUser(req);
+      if (!actor) {
+        res.status(401).json({ error: 'Chưa đăng nhập.' });
+        return;
+      }
+      const targetOrgId = actor.is_super_admin
+        ? String(req.body?.org_id ?? actor.org_id)
+        : actor.org_id;
+      const org = orgStore.getOrganization(targetOrgId);
+      if (!org) {
+        res.status(404).json({ error: 'Không tìm thấy tổ chức.' });
+        return;
+      }
+      const email = String(req.body?.email ?? '').trim().toLowerCase();
+      const name = String(req.body?.name ?? '').trim() || email.split('@')[0];
+      const password = String(req.body?.temp_password ?? '');
+      if (!email) {
+        res.status(400).json({ error: 'Vui lòng nhập email.' });
+        return;
+      }
+      if (password.length < 8) {
+        res.status(400).json({ error: 'Mật khẩu tạm phải có ít nhất 8 ký tự.' });
+        return;
+      }
+      const existingMember = orgStore.findMemberByEmail(email);
+      if (existingMember) {
+        res.status(400).json({
+          error:
+            existingMember.org_id === org.id
+              ? `Email ${email} đã là thành viên của tổ chức này.`
+              : `Email ${email} đã thuộc tổ chức ${existingMember.org_id}.`,
+        });
+        return;
+      }
+      const role: OrgRole =
+        actor.is_super_admin && req.body?.role === 'org_admin' ? 'org_admin' : 'org_member';
+      const keycloakUser = await createKeycloakUser({
+        email,
+        name,
+        password,
+        temporary: true,
+        orgId: org.id,
+        orgRole: role,
+      });
+      const member = orgStore.addMember({
+        org_id: org.id,
+        email,
+        name,
+        role,
+        keycloak_sub: keycloakUser.id,
+      });
+      res.status(201).json({ member });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Không tạo được người dùng.',
+      });
+    }
+  });
+
+  app.patch('/api/admin/users/:id', requireOrgAdmin, async (req, res) => {
+    try {
+      const actor = getSessionUser(req);
+      if (!actor) {
+        res.status(401).json({ error: 'Chưa đăng nhập.' });
+        return;
+      }
+      const target = orgStore.getMember(req.params.id);
+      if (!target) {
+        res.status(404).json({ error: 'Không tìm thấy người dùng.' });
+        return;
+      }
+      const protectedEmail = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
+      if (!actor.is_super_admin && target.org_id !== actor.org_id) {
+        res.status(403).json({ error: 'Bạn không có quyền quản lý người dùng này.' });
+        return;
+      }
+      if (!actor.is_super_admin && protectedEmail && target.email === protectedEmail) {
+        res.status(403).json({ error: 'Không thể thay đổi tài khoản super admin.' });
+        return;
+      }
+      const patch: {
+        status?: 'active' | 'disabled';
+        role?: OrgRole;
+      } = {};
+      if (req.body?.status === 'active' || req.body?.status === 'disabled') {
+        patch.status = req.body.status;
+      }
+      if (
+        actor.is_super_admin &&
+        (req.body?.role === 'org_admin' || req.body?.role === 'org_member')
+      ) {
+        patch.role = req.body.role;
+      }
+      if (target.email === actor.email && patch.status === 'disabled') {
+        res.status(400).json({ error: 'Bạn không thể tự vô hiệu hóa tài khoản của mình.' });
+        return;
+      }
+      const updated = orgStore.updateMember(target.id, patch);
+      if (patch.status && target.keycloak_sub) {
+        await setKeycloakUserEnabled(target.keycloak_sub, patch.status === 'active');
+      }
+      res.json({ member: updated });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Không cập nhật được người dùng.',
+      });
+    }
+  });
+
+  app.post('/api/admin/users/:id/reset-password', requireOrgAdmin, async (req, res) => {
+    try {
+      const actor = getSessionUser(req);
+      if (!actor) {
+        res.status(401).json({ error: 'Chưa đăng nhập.' });
+        return;
+      }
+      const target = orgStore.getMember(req.params.id);
+      if (!target) {
+        res.status(404).json({ error: 'Không tìm thấy người dùng.' });
+        return;
+      }
+      const protectedEmail = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
+      if (!actor.is_super_admin && target.org_id !== actor.org_id) {
+        res.status(403).json({ error: 'Bạn không có quyền quản lý người dùng này.' });
+        return;
+      }
+      if (!actor.is_super_admin && protectedEmail && target.email === protectedEmail) {
+        res.status(403).json({ error: 'Không thể thay đổi tài khoản super admin.' });
+        return;
+      }
+      const password = String(req.body?.password ?? '');
+      if (password.length < 8) {
+        res.status(400).json({ error: 'Mật khẩu mới phải có ít nhất 8 ký tự.' });
+        return;
+      }
+      if (!target.keycloak_sub) {
+        res.status(400).json({ error: 'Người dùng chưa liên kết Keycloak.' });
+        return;
+      }
+      await resetKeycloakPassword(target.keycloak_sub, password, true);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Không đặt lại được mật khẩu.',
+      });
+    }
+  });
+
+  app.get('/api/audits', (req, res) => {
+    const user = getSessionUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Chưa đăng nhập.' });
+      return;
+    }
+    const runs = auditStore.listForOrg(user.org_id).map((r) => ({
       id: r.id,
+      org_id: r.org_id,
       is_sample: r.is_sample,
       config: r.config,
       status: r.status,
@@ -78,16 +366,14 @@ async function startServer() {
   });
 
   app.get('/api/audits/:id', (req, res) => {
-    const run = auditStore.get(req.params.id);
-    if (!run) {
-      res.status(404).json({ error: 'Không tìm thấy phiên kiểm toán.' });
-      return;
-    }
+    const run = requireAudit(req, res);
+    if (!run) return;
     res.json({ audit: run });
   });
 
   app.post('/api/report-blueprint', async (req, res) => {
     try {
+      const user = getSessionUser(req)!;
       const body = req.body as Partial<AuditRunConfig>;
       const rawUrl = String(body.website_url ?? '').trim();
       const market = String(body.market ?? 'Việt Nam – Tiếng Việt').trim();
@@ -111,6 +397,7 @@ async function startServer() {
           ? body.competitors.map((s) => String(s).trim()).filter(Boolean)
           : [],
         platforms: platforms.length > 0 ? platforms : ['gemini'],
+        orgId: user.org_id,
       });
       res.json({ blueprint });
     } catch (err) {
@@ -122,6 +409,7 @@ async function startServer() {
 
   app.post('/api/audits', async (req, res) => {
     try {
+      const user = getSessionUser(req)!;
       const body = req.body as Partial<AuditRunConfig> & { blueprint?: ReportBlueprint };
       const rawUrl = String(body.website_url ?? '').trim();
 
@@ -184,7 +472,7 @@ async function startServer() {
           platforms: config.platforms,
         });
 
-      const created = auditStore.create(config, autoBlueprint);
+      const created = auditStore.create(config, autoBlueprint, user.org_id);
       // Kick off crawl + question generation in background
       void executeCrawlAndQuestionsPipeline(created.id);
 
@@ -197,18 +485,17 @@ async function startServer() {
   });
 
   app.post('/api/audits/:id/crawl', (req, res) => {
-    const run = auditStore.get(req.params.id);
-    if (!run) {
-      res.status(404).json({ error: 'Không tìm thấy phiên kiểm toán.' });
-      return;
-    }
+    const run = requireAudit(req, res);
+    if (!run) return;
     void executeCrawlAndQuestionsPipeline(run.id);
     res.status(202).json({ ok: true, audit: auditStore.get(run.id) });
   });
 
   app.post('/api/audits/:id/technical/recrawl', async (req, res) => {
+    const run = requireAudit(req, res);
+    if (!run) return;
     try {
-      const audit = await recrawlTechnicalAndResynthesize(req.params.id);
+      const audit = await recrawlTechnicalAndResynthesize(run.id);
       res.json({ audit });
     } catch (err) {
       res.status(500).json({
@@ -218,8 +505,10 @@ async function startServer() {
   });
 
   app.post('/api/audits/:id/translate-content', async (req, res) => {
+    const run = requireAudit(req, res);
+    if (!run) return;
     try {
-      const audit = await translateAuditContent(req.params.id);
+      const audit = await translateAuditContent(run.id);
       res.json({ audit });
     } catch (err) {
       res.status(500).json({
@@ -229,9 +518,11 @@ async function startServer() {
   });
 
   app.post('/api/audits/:id/questions/generate', async (req, res) => {
+    const run = requireAudit(req, res);
+    if (!run) return;
     try {
-      const questions = await executeRegenerateQuestions(req.params.id);
-      res.json({ questions, audit: auditStore.get(req.params.id) });
+      const questions = await executeRegenerateQuestions(run.id);
+      res.json({ questions, audit: auditStore.get(run.id) });
     } catch (err) {
       res.status(400).json({
         error: err instanceof Error ? err.message : 'Không thể sinh lại bộ câu hỏi.',
@@ -240,11 +531,8 @@ async function startServer() {
   });
 
   app.put('/api/audits/:id/questions', (req, res) => {
-    const run = auditStore.get(req.params.id);
-    if (!run) {
-      res.status(404).json({ error: 'Không tìm thấy phiên kiểm toán.' });
-      return;
-    }
+    const run = requireAudit(req, res);
+    if (!run) return;
     const incoming = (req.body as { questions?: AuditQuestion[] }).questions;
     if (!Array.isArray(incoming)) {
       res.status(400).json({ error: 'Danh sách câu hỏi không hợp lệ.' });
@@ -280,11 +568,8 @@ async function startServer() {
   });
 
   app.post('/api/audits/:id/questions/translate', async (req, res) => {
-    const run = auditStore.get(req.params.id);
-    if (!run) {
-      res.status(404).json({ error: 'Không tìm thấy phiên kiểm toán.' });
-      return;
-    }
+    const run = requireAudit(req, res);
+    if (!run) return;
     if (run.questions.length === 0) {
       res.status(400).json({ error: 'Chưa có câu hỏi để dịch.' });
       return;
@@ -309,11 +594,8 @@ async function startServer() {
   });
 
   app.post('/api/audits/:id/run', (req, res) => {
-    const run = auditStore.get(req.params.id);
-    if (!run) {
-      res.status(404).json({ error: 'Không tìm thấy phiên kiểm toán.' });
-      return;
-    }
+    const run = requireAudit(req, res);
+    if (!run) return;
     const approvedCount = run.questions.filter((q) => q.approved).length;
     if (approvedCount === 0) {
       res.status(400).json({ error: 'Vui lòng duyệt ít nhất 1 câu hỏi trước khi chạy.' });
@@ -324,8 +606,10 @@ async function startServer() {
   });
 
   app.post('/api/audits/:id/reanalyze', async (req, res) => {
+    const run = requireAudit(req, res);
+    if (!run) return;
     try {
-      const updated = await executeReanalyzeOnly(req.params.id);
+      const updated = await executeReanalyzeOnly(run.id);
       if (!updated) {
         res.status(404).json({ error: 'Không tìm thấy phiên kiểm toán.' });
         return;
@@ -339,6 +623,8 @@ async function startServer() {
   });
 
   app.post('/api/audits/:id/qa', (req, res) => {
+    const run = requireAudit(req, res);
+    if (!run) return;
     const { responseId, brand_mentioned, visibility_level, is_top3, notes } = req.body as {
       responseId?: string;
       brand_mentioned?: boolean;
@@ -361,7 +647,7 @@ async function startServer() {
     };
 
     const updated = saveHumanQALabel({
-      auditId: req.params.id,
+      auditId: run.id,
       responseId,
       humanLabel,
     });
@@ -373,8 +659,9 @@ async function startServer() {
   });
 
   app.post('/api/audits/:id/synthesize', async (req, res) => {
-    const run = auditStore.get(req.params.id);
-    if (!run || !run.scores) {
+    const run = requireAudit(req, res);
+    if (!run) return;
+    if (!run.scores) {
       res.status(400).json({ error: 'Chưa có số liệu điểm để tổng hợp Action Plan.' });
       return;
     }
@@ -401,7 +688,9 @@ async function startServer() {
   });
 
   app.delete('/api/audits/:id', (req, res) => {
-    const ok = auditStore.delete(req.params.id);
+    const run = requireAudit(req, res);
+    if (!run) return;
+    const ok = auditStore.delete(run.id);
     if (!ok) {
       res.status(404).json({ error: 'Không tìm thấy phiên kiểm toán.' });
       return;
@@ -429,6 +718,33 @@ async function startServer() {
       next(err);
     }
   );
+
+  // HTML routes require a session; hashed assets stay public so the login
+  // redirect never blocks JS/CSS needed after authentication.
+  app.use((req, res, next) => {
+    if (req.method !== 'GET') {
+      next();
+      return;
+    }
+    if (req.path.startsWith('/api') || req.path.startsWith('/auth')) {
+      next();
+      return;
+    }
+    const isAsset =
+      req.path.startsWith('/assets/') ||
+      req.path.startsWith('/@') ||
+      req.path.startsWith('/src/') ||
+      req.path.startsWith('/node_modules/') ||
+      req.path === '/favicon.ico' ||
+      req.path === '/robots.txt' ||
+      req.path === '/manifest.webmanifest' ||
+      /\.(?:js|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|map)$/i.test(req.path);
+    if (isAsset) {
+      next();
+      return;
+    }
+    requirePageAuth(req, res, next);
+  });
 
   // Vite middleware in dev, static dist in prod
   const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.resolve('dist'));

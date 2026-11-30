@@ -9,7 +9,7 @@ const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const MAX_ENTRIES = 500;
 
 interface CachePayload {
-  responses: Record<string, { expiresAt: number; value: AIResponseRecord }>;
+  responses: Record<string, { expiresAt: number; value: AIResponseRecord; orgId?: string }>;
   classifications: Record<string, { expiresAt: number; value: ResponseAnalysis }>;
   blueprints: Record<string, { expiresAt: number; value: ReportBlueprint }>;
 }
@@ -82,21 +82,24 @@ class AICacheStore {
     return entry.value;
   }
 
-  listResponses(): AIResponseRecord[] {
+  listResponses(orgId?: string): AIResponseRecord[] {
     this.ensureLoaded();
     const now = Date.now();
+    const fallbackOrg = process.env.DEFAULT_ORG_ID?.trim() || 'twendee';
     return Object.values(this.data.responses)
       .filter((entry) => entry && entry.expiresAt > now)
+      .filter((entry) => !orgId || (entry.orgId ?? fallbackOrg) === orgId)
       .map((entry) => entry.value)
       .filter((value): value is AIResponseRecord => Boolean(value && value.status === 'success'));
   }
 
-  setResponse(key: string, value: AIResponseRecord) {
+  setResponse(key: string, value: AIResponseRecord, orgId?: string) {
     this.ensureLoaded();
     if (value.status !== 'success' || !value.raw_response) return;
     this.data.responses[key] = {
       expiresAt: Date.now() + CACHE_TTL_MS,
       value,
+      orgId,
     };
     this.persist();
   }

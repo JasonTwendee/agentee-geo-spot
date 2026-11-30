@@ -961,6 +961,7 @@ export async function collectSingleAIResponse(params: {
   entity?: CollectionEntityContext;
   searchBudget?: number;
   bypassCache?: boolean;
+  orgId?: string;
 }): Promise<AIResponseRecord> {
   const {
     platform,
@@ -971,6 +972,7 @@ export async function collectSingleAIResponse(params: {
     entity,
     searchBudget = 2,
     bypassCache = false,
+    orgId = '',
   } = params;
   const effectiveSearchBudget = Math.max(1, Math.min(2, Math.floor(searchBudget)));
   const startedAt = Date.now();
@@ -989,7 +991,8 @@ export async function collectSingleAIResponse(params: {
       ? process.env.OPENROUTER_SEARCH_MODEL || process.env.DEEPSEEK_MODEL || DEEPSEEK_SEARCH_MODEL
       : process.env.DEEPSEEK_MODEL || DEEPSEEK_SEARCH_MODEL;
   const responseCacheKey = aiCache.hashKey({
-    v: 4,
+    v: 5,
+    orgId,
     platform,
     modelTag: cacheModelTag,
     collectionPrompt,
@@ -1097,7 +1100,7 @@ export async function collectSingleAIResponse(params: {
         status: rawText ? 'success' : 'error',
         error_message: rawText ? undefined : 'Gemini trả về phản hồi rỗng.',
       };
-      aiCache.setResponse(responseCacheKey, result);
+      aiCache.setResponse(responseCacheKey, result, orgId);
       return result;
     } catch (err) {
       return {
@@ -1254,7 +1257,7 @@ export async function collectSingleAIResponse(params: {
         latency_ms: Date.now() - startedAt,
         status: 'success',
       };
-      aiCache.setResponse(responseCacheKey, result);
+      aiCache.setResponse(responseCacheKey, result, orgId);
       return result;
     } catch (err) {
       return {
@@ -1345,7 +1348,7 @@ export async function collectSingleAIResponse(params: {
             latency_ms: Date.now() - startedAt,
             status: 'success',
           };
-          aiCache.setResponse(responseCacheKey, result);
+          aiCache.setResponse(responseCacheKey, result, orgId);
           return result;
         }
         openRouterError = new Error('OpenRouter trả về phản hồi rỗng.');
@@ -1452,7 +1455,7 @@ export async function collectSingleAIResponse(params: {
             latency_ms: Date.now() - startedAt,
             status: 'success',
           };
-          aiCache.setResponse(responseCacheKey, result);
+          aiCache.setResponse(responseCacheKey, result, orgId);
           return result;
         }
       } catch (err) {
@@ -1527,7 +1530,7 @@ export async function collectSingleAIResponse(params: {
             latency_ms: Date.now() - startedAt,
             status: 'success',
           };
-          aiCache.setResponse(responseCacheKey, result);
+          aiCache.setResponse(responseCacheKey, result, orgId);
           return result;
         }
       } catch (err) {
@@ -1621,7 +1624,7 @@ export async function collectSingleAIResponse(params: {
         status: rawText ? 'success' : 'error',
         error_message: rawText ? undefined : 'DeepSeek trả về phản hồi rỗng.',
       };
-      aiCache.setResponse(responseCacheKey, result);
+      aiCache.setResponse(responseCacheKey, result, orgId);
       return result;
     } catch (err) {
       return {
@@ -1785,7 +1788,7 @@ export async function collectSingleAIResponse(params: {
       status: rawResponse ? 'success' : 'error',
       error_message: rawResponse ? undefined : 'Claude trả về phản hồi rỗng.',
     };
-    aiCache.setResponse(responseCacheKey, result);
+    aiCache.setResponse(responseCacheKey, result, orgId);
     return result;
   } catch (err) {
     return {
@@ -1810,11 +1813,13 @@ export async function classifyAIResponseWithLLM(params: {
   questionText: string;
   responseRecord: AIResponseRecord;
   config: AuditRunConfig;
+  orgId?: string;
 }): Promise<ResponseAnalysis> {
-  const { questionText, responseRecord, config } = params;
+  const { questionText, responseRecord, config, orgId = '' } = params;
 
   const classCacheKey = aiCache.hashKey({
-    v: 3,
+    v: 4,
+    orgId,
     brand: config.brand_name,
     aliases: config.brand_aliases,
     competitors: config.competitors,
@@ -2292,8 +2297,9 @@ export async function generateReportBlueprintWithLLM(params: {
   market: string;
   competitors: string[];
   platforms: AIPlatform[];
+  orgId?: string;
 }): Promise<ReportBlueprint> {
-  const cacheKey = aiCache.hashKey({ v: 1, ...params });
+  const cacheKey = aiCache.hashKey({ v: 2, ...params });
   const cached = aiCache.getBlueprint(cacheKey);
   if (cached) {
     return cached;
