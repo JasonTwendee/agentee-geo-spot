@@ -101,7 +101,12 @@ async function oidcConfig(): Promise<oidc.Configuration> {
     clientSecret,
     undefined,
     options
-  );
+  ).catch((err) => {
+    // Keycloak can still be starting after a VM boot. Do not cache a rejected
+    // discovery promise; the next login request should retry.
+    oidcConfigPromise = null;
+    throw err;
+  });
   return oidcConfigPromise;
 }
 
