@@ -24,7 +24,7 @@ GCP Compute Engine e2-medium
         │
         ▼
 Public HTTPS / Keycloak OIDC
-  Keycloak + Postgres: /opt/keycloak (port 8443)
+  Keycloak + Postgres: /opt/keycloak (same domain, /realms)
 ```
 
 - GCP **không build**. Chỉ pull image và chạy Docker Compose.
@@ -163,17 +163,19 @@ Unit `geospot-tailscale-funnel.service` tự bật lại Funnel sau reboot. Nế
 
 ### 3.6. Keycloak OIDC + multi-tenant
 
-Keycloak 26.8.2 + Postgres chạy stack riêng tại `/opt/keycloak`, public qua Funnel port **8443**:
+Keycloak 26.8.2 + Postgres chạy stack riêng tại `/opt/keycloak` và được public
+qua chính domain app:
 
 ```text
-https://agentee-geo-spot.tailec308e.ts.net:8443/realms/geospot
+https://geospot.agentee.digital/realms/geospot
 ```
 
 - Realm `geospot`, web client `geospot-web`, service account client `geospot-admin`.
 - Service account phải có client scope `kc-admin-api` (default) — Keycloak 26.8.2+ trả 401 nếu thiếu.
-- App dùng `OIDC_ISSUER` public cho browser; `KEYCLOAK_INTERNAL_URL=http://keycloak:8080` cho token/JWKS/Admin API qua Docker network `geospot_default`.
-- `COOKIE_SECURE=false` khi Tailscale Funnel terminate TLS và Nginx nhận HTTP; cookie vẫn HttpOnly + SameSite.
-- Nginx basic auth đã được comment; app tự bảo vệ bằng OIDC session. Giữ block basic auth cũ để rollback khẩn cấp.
+- Nginx route các path `/realms/`, `/resources/`, `/admin/`, `/js/`, `/login-actions/` về `http://keycloak:8080`.
+- App dùng `OIDC_ISSUER=https://geospot.agentee.digital/realms/geospot`; `KEYCLOAK_INTERNAL_URL=http://keycloak:8080` cho token/JWKS/Admin API qua Docker network `geospot_default`.
+- `COOKIE_SECURE=true` vì Nginx trực tiếp terminate TLS.
+- Không cần Tailscale Funnel 8443; Keycloak admin console ở `https://geospot.agentee.digital/admin/`.
 - Chi tiết cài đặt: `deploy/keycloak/README.md`.
 
 ### 3.7. Custom domain + Let's Encrypt
@@ -192,11 +194,12 @@ OIDC_REDIRECT_URI=https://geospot.agentee.digital/auth/callback
 COOKIE_SECURE=true
 ```
 
-4. Tắt Funnel 443 cũ (Keycloak vẫn giữ Funnel 8443):
+4. Tắt toàn bộ Funnel cũ (app và Keycloak):
 
 ```bash
 sudo systemctl disable --now geospot-tailscale-funnel.service
 sudo tailscale funnel --https=443 off
+sudo tailscale funnel --https=8443 off
 ```
 
 5. Nginx dùng config `deploy/nginx/geospot.conf` với HTTP→HTTPS redirect và
@@ -219,9 +222,8 @@ sudo cp /etc/letsencrypt/live/geospot.agentee.digital/privkey.pem /opt/geospot/d
 8. Thêm `https://geospot.agentee.digital/auth/callback` vào Keycloak client
    `geospot-web`, cùng web origin và post-logout redirect.
 
-Hiện app dùng domain `geospot.agentee.digital`; trang đăng nhập Keycloak vẫn ở
-`https://agentee-geo-spot.tailec308e.ts.net:8443`. Muốn login cũng dưới domain
-riêng, trỏ thêm `auth.geospot.agentee.digital` và cấu hình Nginx/Keycloak tương ứng.
+Hiện app và Keycloak đều dùng chung domain `geospot.agentee.digital`; không còn
+phụ thuộc Tailscale Funnel cho app/auth.
 
 ## 4. Cài đặt trên VM
 
@@ -320,7 +322,7 @@ Nếu cần 24/7, bỏ instance schedule: e2-medium ~$40–60/tháng.
 ## 9. Lưu ý bảo mật
 
 - App yêu cầu OIDC session; API trả 401 khi chưa login. Audit được scope theo `org_id`; ID org khác trả 404.
-- Keycloak admin console public ở port 8443; dùng mật khẩu mạnh, bật brute-force protection (đã bật).
+- Keycloak admin console ở `https://geospot.agentee.digital/admin/`; dùng mật khẩu mạnh, bật brute-force protection (đã bật).
 - Không tin `org_id` do client gửi; server lấy từ session.
 - Session cookie ký bằng `SESSION_SECRET`; đổi secret sẽ logout toàn bộ user.
 

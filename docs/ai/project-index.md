@@ -62,7 +62,7 @@ High-level AI-readable map of the Agentee GEOSpot "GEO Audit" app.
 | Synthesize + report | `synthesizeActionPlanWithLLM` → `ReportPdfTab` | Mode-aware depth from `reportDepth.ts`: Low snapshot/Top3/3 actions/no appendix (3–4 pages); Medium Top5/10 recommendations/appendix (7–9); High Top10/full evidence/category insights (10–14); A4 PDF/JSON export |
 | Human QA | `EvidenceQATab` → `POST /api/audits/:id/qa` | Stores human labels, recomputes agreements and all scores |
 | Re-analyze / re-synthesize | `POST /reanalyze`, `POST /synthesize`, `POST /technical/recrawl` | Reuse stored raw responses to avoid new AI search costs; technical recrawl keeps questions/responses and only refreshes checks/scores/synthesis |
-| Production deploy | `Dockerfile` → `docker-compose.yml` → Nginx → Keycloak | GitHub Actions builds GHCR; VM pulls on boot; Keycloak OIDC at 8443; `geospot_data` volume for JSON state |
+| Production deploy | `Dockerfile` → `docker-compose.yml` → Nginx → Keycloak | GitHub Actions builds GHCR; VM pulls on boot; Keycloak OIDC on the same domain (`/realms`); `geospot_data` volume for JSON state |
 
 ## Runtime Model
 

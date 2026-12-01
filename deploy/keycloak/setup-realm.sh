@@ -7,7 +7,7 @@
 # Optional:
 #   KEYCLOAK_CONTAINER      (default keycloak-keycloak-1)
 #   GEOSPOT_PUBLIC_URL      (default https://agentee-geo-spot.tailec308e.ts.net)
-#   KEYCLOAK_PUBLIC_URL     (default $GEOSPOT_PUBLIC_URL:8443)
+#   KEYCLOAK_PUBLIC_URL     (default $GEOSPOT_PUBLIC_URL)
 #   SUPER_ADMIN_EMAIL / SUPER_ADMIN_PASSWORD
 #   TWENDEE_ADMIN_EMAIL / TWENDEE_ADMIN_PASSWORD
 #   OUT_ENV                 (default /opt/keycloak/app-oidc.env)
@@ -16,7 +16,7 @@ set -euo pipefail
 : "${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD}"
 KEYCLOAK_CONTAINER="${KEYCLOAK_CONTAINER:-keycloak-keycloak-1}"
 GEOSPOT_PUBLIC_URL="${GEOSPOT_PUBLIC_URL:-https://agentee-geo-spot.tailec308e.ts.net}"
-KEYCLOAK_PUBLIC_URL="${KEYCLOAK_PUBLIC_URL:-${GEOSPOT_PUBLIC_URL}:8443}"
+KEYCLOAK_PUBLIC_URL="${KEYCLOAK_PUBLIC_URL:-${GEOSPOT_PUBLIC_URL}}"
 REALM="${REALM:-geospot}"
 WEB_CLIENT_ID="${WEB_CLIENT_ID:-geospot-web}"
 ADMIN_CLIENT_ID="${ADMIN_CLIENT_ID:-geospot-admin}"

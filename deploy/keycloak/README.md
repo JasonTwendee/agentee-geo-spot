@@ -1,8 +1,9 @@
 # Keycloak cho GEOSpot
 
-Keycloak + Postgres chạy như một stack riêng trên VM GCP, expose qua Tailscale
-Funnel port **8443**. App GEOSpot ở port 443, Keycloak ở port 8443 nên không
-cần path prefix và không đụng Nginx của app.
+Keycloak + Postgres chạy như một stack riêng trên VM GCP. Nginx của app public
+Keycloak tại **cùng domain** `https://geospot.agentee.digital` qua các path
+`/realms/`, `/resources/`, `/admin/`, `/js/`, `/login-actions/`. Không cần
+Tailscale Funnel và không cần port 8443.
 
 ## Chạy lần đầu
 
@@ -15,19 +16,15 @@ sudo chmod 600 /opt/keycloak/.env
 cd /opt/keycloak && sudo docker compose up -d
 ```
 
-Mở Funnel port 8443:
-
-```bash
-sudo tailscale funnel --bg --https=8443 http://127.0.0.1:8090
-```
+Cấu hình Nginx của app để proxy các path Keycloak về `http://keycloak:8080`
+(xem `deploy/nginx/geospot.conf`). Không mở port 8090 ra ngoài.
 
 Tự khởi động cùng VM:
 
 ```bash
 sudo install -m 644 deploy/keycloak/keycloak-compose.service /etc/systemd/system/
-sudo install -m 644 deploy/keycloak/keycloak-tailscale-funnel.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now keycloak-compose.service keycloak-tailscale-funnel.service
+sudo systemctl enable --now keycloak-compose.service
 ```
 
 Keycloak mất khoảng 60 giây sau reboot mới sẵn sàng; app GEOSpot vẫn lên
@@ -36,7 +33,7 @@ Keycloak mất khoảng 60 giây sau reboot mới sẵn sàng; app GEOSpot vẫn
 Kiểm tra:
 
 ```bash
-curl -s https://agentee-geo-spot.tailec308e.ts.net:8443/realms/master/.well-known/openid-configuration | head
+curl -s https://geospot.agentee.digital/realms/master/.well-known/openid-configuration | head
 ```
 
 ## Giao diện đăng nhập
@@ -79,10 +76,10 @@ Script đọc biến môi trường, không hard-code secret.
 Sau khi tạo client, thêm vào `/opt/geospot/.env`:
 
 ```text
-OIDC_ISSUER=https://agentee-geo-spot.tailec308e.ts.net:8443/realms/geospot
+OIDC_ISSUER=https://geospot.agentee.digital/realms/geospot
 OIDC_CLIENT_ID=geospot-web
 OIDC_CLIENT_SECRET=<client secret>
-OIDC_REDIRECT_URI=https://agentee-geo-spot.tailec308e.ts.net/auth/callback
+OIDC_REDIRECT_URI=https://geospot.agentee.digital/auth/callback
 # Optional: app container reaches Keycloak through the shared Docker network.
 KEYCLOAK_INTERNAL_URL=http://keycloak:8080
 KEYCLOAK_ADMIN_CLIENT_ID=geospot-admin
@@ -93,6 +90,7 @@ SESSION_SECRET=<random 32+ bytes>
 ## Lưu ý
 
 - Keycloak dùng JVM nên cần RAM; VM 2 GB đã bật swap và cap heap 448 MB.
-- Không mở port 8090 ra ngoài; chỉ Tailscale Funnel 8443 được public.
+- Không mở port 8090 ra ngoài; chỉ Nginx trên domain public các path Keycloak.
+- Admin console: `https://geospot.agentee.digital/admin/`.
 - Backup volume `keycloak_db` cùng với `/opt/geospot-data`.
 - Đổi mật khẩu admin Keycloak ngay sau lần login đầu.
