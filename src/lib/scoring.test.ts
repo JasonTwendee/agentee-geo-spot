@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildAppendixEvidenceSummary,
+  buildGeoVerdict,
   calculateAnswerScore,
   computeAuditScores,
   detectBrandMention,
+  getGeoHealth,
   getTechnicalReadinessTier,
   isDomainMatch,
   normalizeProviderName,
@@ -30,6 +32,39 @@ test('detectBrandMention matches primary brand and aliases with boundaries', () 
     ]),
     false
   );
+});
+
+test('getGeoHealth maps GEO score to a customer-facing health label', () => {
+  assert.deepEqual(getGeoHealth(80), { label: 'Tốt', tone: 'good' });
+  assert.deepEqual(getGeoHealth(60), { label: 'Khá', tone: 'warn' });
+  assert.deepEqual(getGeoHealth(45), { label: 'Cần cải thiện', tone: 'critical' });
+  assert.deepEqual(getGeoHealth(20), { label: 'Yếu', tone: 'critical' });
+});
+
+test('buildGeoVerdict explains high mention but low recommendation', () => {
+  const verdict = buildGeoVerdict({
+    geoTotal: 73.3,
+    brandedScore: 73.8,
+    unbrandedScore: 52.8,
+    mentionedRate: 93.4,
+    recommendedRate: 14.8,
+    replacedRate: 6.6,
+  });
+  assert.match(verdict, /biết tới bạn nhưng chưa chọn bạn/);
+  assert.match(verdict, /93%/);
+  assert.match(verdict, /15%/);
+});
+
+test('buildGeoVerdict prefers the direct-only explanation when unbranded score is very low', () => {
+  const verdict = buildGeoVerdict({
+    geoTotal: 60,
+    brandedScore: 82,
+    unbrandedScore: 12,
+    mentionedRate: 80,
+    recommendedRate: 10,
+    replacedRate: 20,
+  });
+  assert.match(verdict, /chỉ nhắc tới bạn khi người dùng đã biết đến thương hiệu/);
 });
 
 test('isDomainMatch matches exact domain and subdomains', () => {

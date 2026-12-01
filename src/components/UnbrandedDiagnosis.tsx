@@ -159,6 +159,7 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
           : 'rounded-feature border border-[#f2b8b5] bg-[#fff8f7] p-5'
       }
       aria-label="Vì sao điểm khi người dùng chưa biết đến thương hiệu còn thấp"
+      data-pdf-keep
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-2.5">

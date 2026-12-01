@@ -56,6 +56,50 @@ export function getTechnicalReadinessTier(score: number): string {
   return 'Gần như sẵn sàng';
 }
 
+export interface GeoHealth {
+  label: 'Tốt' | 'Khá' | 'Cần cải thiện' | 'Yếu';
+  tone: 'good' | 'warn' | 'critical';
+}
+
+export function getGeoHealth(geoTotal: number): GeoHealth {
+  if (geoTotal >= 75) return { label: 'Tốt', tone: 'good' };
+  if (geoTotal >= 55) return { label: 'Khá', tone: 'warn' };
+  if (geoTotal >= 40) return { label: 'Cần cải thiện', tone: 'critical' };
+  return { label: 'Yếu', tone: 'critical' };
+}
+
+export function buildGeoVerdict(input: {
+  geoTotal: number;
+  brandedScore: number | null;
+  unbrandedScore: number | null;
+  mentionedRate: number;
+  recommendedRate: number;
+  replacedRate: number;
+}): string {
+  const { geoTotal, brandedScore, unbrandedScore, mentionedRate, recommendedRate, replacedRate } =
+    input;
+
+  if (unbrandedScore !== null && brandedScore !== null && unbrandedScore < 20 && brandedScore >= 70) {
+    return 'AI chỉ nhắc tới bạn khi người dùng đã biết đến thương hiệu. Khi người dùng chưa biết đến thương hiệu, AI gần như không gợi ý.';
+  }
+
+  if (mentionedRate >= 70 && recommendedRate < 30) {
+    return `AI biết tới bạn nhưng chưa chọn bạn: thương hiệu được nhắc tới trong ${mentionedRate.toFixed(
+      0
+    )}% câu trả lời nhưng chỉ được gợi ý trong ${recommendedRate.toFixed(0)}%.`;
+  }
+
+  if (replacedRate >= 50) {
+    return `AI đang chọn đối thủ thay vì bạn trong ${replacedRate.toFixed(0)}% câu trả lời.`;
+  }
+
+  if (geoTotal < 50) {
+    return 'Website còn khó được AI đọc và gợi ý. Cần cải thiện cả kỹ thuật lẫn nội dung.';
+  }
+
+  return 'Bạn đã có nền tảng tốt. Ưu tiên mở rộng nội dung để AI tự gợi ý nhiều hơn.';
+}
+
 export function extractHostname(rawUrl: string): string {
   try {
     const withProto = rawUrl.match(/^https?:\/\//i) ? rawUrl : `https://${rawUrl}`;

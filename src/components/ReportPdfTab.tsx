@@ -14,10 +14,13 @@ import { getReportDepthForConfig } from '../lib/reportDepth';
 import type { BrandGroup } from '../lib/brands';
 import {
   buildAppendixEvidenceSummary,
+  buildGeoVerdict,
   CATEGORY_LABELS,
+  getGeoHealth,
   isSelfProviderName,
   VISIBILITY_LEVEL_LABELS,
 } from '../lib/scoring';
+import { plainTechReason } from '../lib/techCopy';
 import type { AIResponseRecord, AuditQuestion, AuditRun } from '../types/audit';
 
 interface ReportPdfTabProps {
@@ -223,6 +226,57 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
 
   const top5Rate = scores ? scores.top5_rate ?? scores.top3_rate : 0;
   const top10Rate = scores ? scores.top10_rate ?? top5Rate : 0;
+  const health = scores ? getGeoHealth(scores.geo_total) : null;
+  const verdict = scores
+    ? buildGeoVerdict({
+        geoTotal: scores.geo_total,
+        brandedScore: scores.branded_score,
+        unbrandedScore: scores.unbranded_score,
+        mentionedRate: scores.mentioned_rate,
+        recommendedRate: scores.recommended_rate,
+        replacedRate: scores.replaced_rate,
+      })
+    : '';
+  const funnelRows = scores
+    ? [
+        {
+          label: 'AI có nhắc tới bạn',
+          desc: 'Thương hiệu xuất hiện trong câu trả lời',
+          value: scores.mentioned_rate,
+        },
+        {
+          label: 'AI chủ động gợi ý bạn',
+          desc: 'AI đề xuất thương hiệu cho nhu cầu người hỏi',
+          value: scores.recommended_rate,
+        },
+        {
+          label: 'Nằm trong 10 gợi ý đầu',
+          desc: 'Top 10 nhà cung cấp được AI liệt kê',
+          value: top10Rate,
+        },
+        {
+          label: 'Nằm trong 5 gợi ý đầu',
+          desc: 'Top 5 nhà cung cấp được AI liệt kê',
+          value: top5Rate,
+        },
+        {
+          label: 'Nằm trong 3 gợi ý đầu',
+          desc: 'Top 3 nhà cung cấp được AI liệt kê',
+          value: scores.top3_rate,
+        },
+        {
+          label: 'AI dẫn link về website bạn',
+          desc: 'Domain thương hiệu xuất hiện trong nguồn trích dẫn',
+          value: scores.cited_rate,
+        },
+        {
+          label: 'AI chọn đối thủ thay bạn',
+          desc: 'AI gợi ý đối thủ nhưng không nhắc thương hiệu',
+          value: scores.replaced_rate,
+          danger: true,
+        },
+      ]
+    : [];
 
   return (
     <div className="space-y-6">
@@ -283,7 +337,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
             <span>AGENTEE GEOSpot · BÁO CÁO ĐÁNH GIÁ HIỆN DIỆN AI (GEO AUDIT)</span>
             <span className="flex items-center gap-2 font-mono text-white/50">
               <span>
-                {depth.label} · {depth.level} · {config.repeat_count} run/nền tảng
+                {depth.label} · {config.repeat_count} lượt/nền tảng
               </span>
               <span aria-hidden="true">·</span>
               <span>Ngày đo: {measuredLabel}</span>
@@ -311,14 +365,30 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
             </div>
             {scores && (
               <div className="shrink-0 rounded-card border border-white/15 bg-white/10 px-4 py-2 text-right">
-                <div className="text-[10px] font-medium text-white/50">ĐIỂM TỔNG GEO</div>
+                <div className="text-[10px] font-medium text-white/50">ĐIỂM GEO</div>
                 <div className="font-mono text-2xl font-bold tabular-nums text-white">
                   {scores.geo_total.toFixed(1)}
                   <span className="text-xs font-normal text-white/50"> / 100</span>
                 </div>
+                {health && (
+                  <div
+                    className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[9px] font-bold ${
+                      health.tone === 'critical'
+                        ? 'bg-[#f04438] text-white'
+                        : 'bg-brand-yellow text-ink'
+                    }`}
+                  >
+                    {health.label}
+                  </div>
+                )}
               </div>
             )}
           </div>
+          {scores && (
+            <p className="mt-3 border-t border-white/15 pt-3 text-[11px] leading-relaxed text-white/80">
+              {verdict}
+            </p>
+          )}
         </header>
 
         {/* One-page executive summary */}
@@ -334,8 +404,23 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
             </span>
           </div>
           <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-12">
-            <div className="md:col-span-3">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">Điểm GEO</div>
+            <div className="md:col-span-4">
+              <div className="flex items-center gap-2">
+                <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
+                  Điểm GEO
+                </div>
+                {health && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${
+                      health.tone === 'critical'
+                        ? 'bg-[#f04438] text-white'
+                        : 'bg-amber-200 text-amber-950'
+                    }`}
+                  >
+                    {health.label}
+                  </span>
+                )}
+              </div>
               <div className="mt-1 font-mono text-3xl font-bold text-slate-900">
                 {scores?.geo_total.toFixed(1) ?? '—'}
                 <span className="text-xs font-normal text-slate-500"> /100</span>
@@ -343,9 +428,19 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               <div className="mt-2 space-y-1 text-[10px] text-slate-600">
                 <div>Điểm kỹ thuật AI: <strong>{technical?.total_score.toFixed(1) ?? '—'}</strong></div>
                 <div>Mức độ hiển thị trên AI: <strong>{scores?.visibility_score.toFixed(1) ?? '—'}</strong></div>
+                <div>
+                  Khi người dùng đã biết đến thương hiệu:{' '}
+                  <strong>{scores?.branded_score?.toFixed(1) ?? '—'}</strong>{' '}
+                  <span className="text-slate-500">({scores?.branded_count ?? 0} câu)</span>
+                </div>
+                <div>
+                  Khi người dùng chưa biết đến thương hiệu:{' '}
+                  <strong className="text-blue-700">{scores?.unbranded_score?.toFixed(1) ?? '—'}</strong>{' '}
+                  <span className="text-slate-500">({scores?.unbranded_count ?? 0} câu)</span>
+                </div>
               </div>
             </div>
-            <div className="md:col-span-5">
+            <div className="md:col-span-4">
               <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#b42318]">3 điểm yếu ưu tiên</div>
               <ol className="mt-2 space-y-1.5">
                 {onePageWeaknesses.map((item, index) => (
@@ -370,125 +465,85 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
           </div>
         </section>
 
-        {/* Section 1: Executive Summary + Per-AI Breakdown */}
-        <section className="space-y-4">
-          <h2
-            className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900"
-            data-pdf-keep
-          >
-            1. Kết quả tóm tắt & Điểm theo từng Hệ thống AI
-          </h2>
-
-          <div
-            className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-            data-pdf-keep
-          >
-            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
-              <div className="text-[11px] font-medium text-slate-500">Điểm tổng GEO</div>
-              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900">
-                {scores ? scores.geo_total.toFixed(1) : '—'}/100
-              </div>
-              <div className="mt-0.5 text-[10px] text-slate-500">0.4 Technical + 0.6 Visibility</div>
-            </div>
-            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
-              <div className="text-[11px] font-medium text-slate-500">Điểm kỹ thuật AI</div>
-              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900">
-                {technical ? technical.total_score.toFixed(1) : '—'}/100
-              </div>
-              <div className="mt-0.5 text-[10px] text-slate-500">{technical?.readiness_tier ?? '—'}</div>
-            </div>
-            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
-              <div className="text-[11px] font-medium text-slate-500">Mức độ hiển thị trên AI</div>
-              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900">
-                {scores ? `${scores.visibility_score.toFixed(1)}` : '—'}
-                {scores && (
-                  <span className="text-xs font-normal text-slate-500">
-                    {' '}
-                    ±{scores.visibility_ci_margin.toFixed(1)}
-                  </span>
-                )}
-              </div>
-              <div className="mt-0.5 text-[10px] text-slate-500">
-                {scores ? `${scores.valid_responses_count} câu trả lời hợp lệ` : '—'}
-              </div>
-            </div>
-            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
-              <div className="text-[11px] font-medium text-slate-500">Điểm khi người dùng đã biết / chưa biết thương hiệu</div>
-              <div className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-900">
-                {scores?.branded_score?.toFixed(1) ?? '—'}{' '}
-                <span className="text-slate-400">/</span>{' '}
-                <span className="text-blue-700">{scores?.unbranded_score?.toFixed(1) ?? '—'}</span>
-              </div>
-              <div className="mt-0.5 text-[10px] text-slate-500">Đã biết thương hiệu / Chưa biết thương hiệu</div>
-            </div>
+        {/* Section 1: Per-AI performance */}
+        <section className="space-y-3">
+          <div data-pdf-keep>
+            <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
+              1. Kết quả tổng quan
+            </h2>
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+              Điểm tổng hợp và tỷ lệ hiện diện của {config.brand_name} trên từng hệ thống AI. Số
+              mẫu là số câu trả lời hợp lệ đã phân tích.
+            </p>
           </div>
 
-          {/* Per-AI Executive Comparison Table */}
           {scores && scores.by_platform.length > 0 && (
-            <div className="space-y-2.5" data-pdf-keep>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-semibold text-slate-700">
-                  Điểm chi tiết từng nền tảng AI:
-                </div>
-                <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                  {scores.by_platform.map((p) => (
-                    <span
-                      key={p.scope_key}
-                      className="rounded border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-700"
-                    >
-                      {SHORT_AI_NAME[p.scope_key] ?? p.label}:{' '}
-                      <strong className="font-mono text-slate-900">{p.score.toFixed(1)}/100</strong>
-                    </span>
-                  ))}
-                </div>
+            <div className="space-y-2" data-pdf-keep>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {scores.by_platform.map((p) => (
+                  <div key={p.scope_key} className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-[12px] font-bold text-slate-900">
+                          {SHORT_AI_NAME[p.scope_key] ?? p.label}
+                        </div>
+                        <div className="text-[10px] text-slate-500">{p.sample_count} câu trả lời</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-mono text-xl font-bold tabular-nums text-slate-900">
+                          {p.score.toFixed(1)}
+                        </div>
+                        <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-500">
+                          /100
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                      <div
+                        className="h-full rounded-full bg-slate-800"
+                        style={{ width: `${Math.min(100, Math.max(0, p.score))}%` }}
+                      />
+                    </div>
+                    <div className="mt-3 grid grid-cols-4 gap-1 border-t border-slate-200 pt-2 text-center">
+                      <div>
+                        <div className="text-[8px] uppercase tracking-[0.06em] text-slate-500">
+                          Được nhắc tới
+                        </div>
+                        <div className="mt-0.5 font-mono text-[11px] font-semibold text-slate-900">
+                          {(p.mentioned_rate ?? 0).toFixed(0)}%
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[8px] uppercase tracking-[0.06em] text-slate-500">
+                          Được gợi ý
+                        </div>
+                        <div className="mt-0.5 font-mono text-[11px] font-semibold text-slate-900">
+                          {(p.recommended_rate ?? 0).toFixed(0)}%
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[8px] uppercase tracking-[0.06em] text-slate-500">
+                          Top 3
+                        </div>
+                        <div className="mt-0.5 font-mono text-[11px] font-semibold text-slate-900">
+                          {(p.top3_rate ?? 0).toFixed(0)}%
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[8px] uppercase tracking-[0.06em] text-slate-500">
+                          Đối thủ
+                        </div>
+                        <div className="mt-0.5 font-mono text-[11px] font-semibold text-slate-900">
+                          {(p.replaced_rate ?? 0).toFixed(0)}%
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
-
-              <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
-                    <th className="px-2.5 py-2 font-semibold">Hệ thống AI</th>
-                    <th className="px-2 py-2 text-right font-semibold">Điểm / 100</th>
-                    <th className="px-2 py-2 text-right font-semibold">Nhắc tới</th>
-                    <th className="px-2 py-2 text-right font-semibold">Đề xuất</th>
-                    <th className="px-2 py-2 text-right font-semibold">Top 3</th>
-                    <th className="px-2 py-2 text-right font-semibold">Top 5</th>
-                    <th className="px-2 py-2 text-right font-semibold">Top 10</th>
-                    <th className="px-2 py-2 text-right font-semibold">Bị lấn át</th>
-                    <th className="px-2.5 py-2 text-right font-semibold">Số mẫu</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {scores.by_platform.map((p) => (
-                    <tr key={p.scope_key}>
-                      <td className="px-2.5 py-2 font-semibold text-slate-900">
-                        {SHORT_AI_NAME[p.scope_key] ?? p.label}
-                      </td>
-                      <td className="px-2 py-2 text-right font-mono font-bold text-slate-900">
-                        {p.score.toFixed(1)}
-                      </td>
-                      <td className="px-2 py-2 text-right font-mono">
-                        {(p.mentioned_rate ?? 0).toFixed(1)}%
-                      </td>
-                      <td className="px-2 py-2 text-right font-mono">
-                        {(p.recommended_rate ?? 0).toFixed(1)}%
-                      </td>
-                      <td className="px-2 py-2 text-right font-mono">
-                        {(p.top3_rate ?? 0).toFixed(1)}%
-                      </td>
-                      <td className="px-2 py-2 text-right font-mono">
-                        {(p.top5_rate ?? p.top3_rate ?? 0).toFixed(1)}%
-                      </td>
-                      <td className="px-2 py-2 text-right font-mono">
-                        {(p.top10_rate ?? p.top5_rate ?? p.top3_rate ?? 0).toFixed(1)}%
-                      </td>
-                      <td className="px-2 py-2 text-right font-mono">
-                        {(p.replaced_rate ?? 0).toFixed(1)}%
-                      </td>
-                      <td className="px-2.5 py-2 text-right font-mono">{p.sample_count}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <p className="text-[9px] leading-relaxed text-slate-500">
+                “Đối thủ” là tỷ lệ câu trả lời AI chọn đối thủ nhưng không nhắc tới thương hiệu của bạn.
+              </p>
             </div>
           )}
 
@@ -582,9 +637,11 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                   <tr key={c.id}>
                     <td className="px-2.5 py-1.5 font-mono font-semibold text-slate-700">{c.id}</td>
                     <td className="px-2.5 py-1.5">
-                      <div className="font-medium text-slate-900">{c.criterion}</div>
+                      <div className="font-medium text-slate-900">{plainTechReason(c)}</div>
                       {c.evidence_excerpt && (
-                        <div className="text-[10px] text-slate-600">{c.evidence_excerpt}</div>
+                        <div className="text-[10px] text-slate-600">
+                          {friendlyCopy(c.evidence_excerpt)}
+                        </div>
                       )}
                     </td>
                     <td className="px-2.5 py-1.5 whitespace-nowrap font-semibold">
@@ -617,7 +674,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
 
         {/* Section 3: AI Visibility Funnel + Top 3/5/10 */}
         {scores && (
-          <section className="space-y-4 print-avoid-break" data-pdf-keep>
+          <section className="space-y-3 print-avoid-break" data-pdf-keep>
             <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
               {aiVisibilityNumber}. Mức độ hiển thị trên AI & phễu Top 10 → Top 3 ({' '}
               {scores.visibility_score.toFixed(1)} ±{scores.visibility_ci_margin.toFixed(1)})
@@ -629,69 +686,67 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               <strong className="text-blue-700">{scores.unbranded_score?.toFixed(1) ?? '—'}</strong>
             </p>
 
-            <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-7 rounded-md border border-slate-200 bg-slate-50/70 p-3 text-center">
-              {[
-                { label: 'Nhắc tới', val: scores.mentioned_rate },
-                { label: 'Được gợi ý', val: scores.recommended_rate },
-                { label: 'Top 10', val: top10Rate },
-                { label: 'Top 5', val: top5Rate },
-                { label: 'Top 3', val: scores.top3_rate },
-                { label: 'Trích nguồn', val: scores.cited_rate },
-                { label: 'Bị thay thế', val: scores.replaced_rate },
-              ].map((item) => (
-                <div key={item.label}>
-                  <div className="text-[10px] font-medium text-slate-500">{item.label}</div>
-                  <div className="mt-0.5 font-mono text-sm font-bold text-slate-900">
-                    {item.val.toFixed(1)}%
+            <div className="grid grid-cols-1 gap-x-6 sm:grid-flow-col sm:grid-cols-2 sm:grid-rows-4">
+              {funnelRows.map((item) => (
+                <div
+                  key={item.label}
+                  className="flex items-center justify-between gap-4 border-b border-slate-100 py-2"
+                >
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-900">{item.label}</div>
+                    <div className="mt-0.5 text-[9px] leading-relaxed text-slate-500">
+                      {item.desc}
+                    </div>
+                  </div>
+                  <div
+                    className={`shrink-0 font-mono text-sm font-bold ${
+                      item.danger ? 'text-red-700' : 'text-slate-900'
+                    }`}
+                  >
+                    {item.value.toFixed(1)}%
                   </div>
                 </div>
               ))}
             </div>
 
             {depth.showCategoryTable && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
-                    <th className="px-2.5 py-2 font-semibold">Nền tảng AI</th>
-                    <th className="px-2 py-2 text-right font-semibold">Mẫu</th>
-                    <th className="px-2.5 py-2 text-right font-semibold">Điểm</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {scores.by_platform.map((p) => (
-                    <tr key={p.scope_key}>
-                      <td className="px-2.5 py-1.5 font-medium">{p.label}</td>
-                      <td className="px-2 py-1.5 text-right font-mono">{p.sample_count}</td>
-                      <td className="px-2.5 py-1.5 text-right font-mono font-semibold">
-                        {p.score.toFixed(1)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-                <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
-                      <th className="px-2.5 py-2 font-semibold">Nhóm câu hỏi</th>
-                      <th className="px-2 py-2 text-right font-semibold">Mẫu</th>
-                      <th className="px-2.5 py-2 text-right font-semibold">Điểm</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {scores.by_category.map((c) => (
-                      <tr key={c.scope_key}>
-                        <td className="px-2.5 py-1.5 font-medium">{c.label}</td>
-                        <td className="px-2 py-1.5 text-right font-mono">{c.sample_count}</td>
-                        <td className="px-2.5 py-1.5 text-right font-mono font-semibold">
-                          {c.score.toFixed(1)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-            </div>
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-slate-900">Điểm theo nhóm nhu cầu</div>
+                <div className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
+                  {scores.by_category.map((category) => {
+                    const branded =
+                      category.scope_key === 'brand' || category.scope_key === 'comparison';
+                    return (
+                      <div key={category.scope_key} className="py-1.5">
+                        <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-medium text-slate-800">
+                            {category.label}{' '}
+                            <span className="text-slate-500">
+                              · {branded ? 'Đã biết thương hiệu' : 'Chưa biết thương hiệu'}
+                            </span>
+                          </span>
+                          <span className="font-mono font-semibold text-slate-900">
+                            {category.score.toFixed(1)}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className={`h-full rounded-full ${
+                              branded ? 'bg-slate-800' : 'bg-emerald-600'
+                            }`}
+                            style={{
+                              width: `${Math.min(100, Math.max(0, category.score))}%`,
+                            }}
+                          />
+                        </div>
+                        <div className="mt-0.5 text-[9px] text-slate-500">
+                          {category.sample_count} câu trả lời
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             )}
           </section>
         )}
@@ -749,7 +804,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
                   <th className="px-2.5 py-2 font-semibold">Thương hiệu / Đối thủ</th>
-                  <th className="px-2 py-2 text-right font-semibold">Lượt nhắc tới</th>
+                  <th className="px-2 py-2 text-right font-semibold">Được nhắc tới</th>
                   <th className="px-2 py-2 text-right font-semibold">Được gợi ý</th>
                   <th className="px-2 py-2 text-right font-semibold">Vị trí TB</th>
                   <th className="px-2.5 py-2 text-right font-semibold">Tỷ lệ xuất hiện</th>
@@ -770,8 +825,18 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                     <td className="px-2 py-2 text-right font-mono">
                       {comp.avg_position !== null ? `#${comp.avg_position.toFixed(1)}` : '—'}
                     </td>
-                    <td className="px-2.5 py-2 text-right font-mono">
-                      {comp.share_of_mentions.toFixed(1)}%
+                    <td className="px-2.5 py-2 text-right">
+                      <div className="font-mono">{comp.share_of_mentions.toFixed(1)}%</div>
+                      <div className="ml-auto mt-1 h-1 w-16 overflow-hidden rounded-full bg-slate-200">
+                        <div
+                          className={`h-full rounded-full ${
+                            comp.is_self ? 'bg-slate-800' : 'bg-slate-400'
+                          }`}
+                          style={{
+                            width: `${Math.min(100, Math.max(0, comp.share_of_mentions))}%`,
+                          }}
+                        />
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -816,6 +881,9 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
             >
               {actionNumber}. Kế hoạch hành động ưu tiên
             </h2>
+            <p className="text-[10px] text-slate-500">
+              Ưu tiên Cao → Thấp · Effort S (nhanh) / M (vừa) / L (lớn)
+            </p>
             <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
@@ -828,7 +896,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               <tbody className="divide-y divide-slate-200">
                 {visibleActions.map((item) => (
                   <tr key={item.code} className="align-top">
-                    <td className="px-2.5 py-2 font-mono font-semibold text-slate-700">
+                    <td className="whitespace-nowrap px-2.5 py-2 font-mono font-semibold text-slate-700">
                       {item.code}
                     </td>
                     <td className="px-2.5 py-2">
@@ -838,23 +906,27 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                           {friendlyCopy(item.description)}
                         </div>
                       )}
-                      {(item.rationale || item.evidence_ref) && (
+                      {item.rationale && (
                         <div className="mt-1 text-[10px] text-slate-500">
-                          Cơ sở: {friendlyCopy(item.rationale)}
-                          {item.rationale && item.evidence_ref ? ' · ' : ''}
-                          {friendlyCopy(item.evidence_ref)}
+                          <span className="font-semibold text-slate-600">Vì sao ưu tiên: </span>
+                          {friendlyCopy(item.rationale)}
+                        </div>
+                      )}
+                      {item.evidence_ref && (
+                        <div className="mt-0.5 break-all font-mono text-[9px] text-slate-500">
+                          Bằng chứng: {friendlyCopy(item.evidence_ref)}
                         </div>
                       )}
                     </td>
-                    <td className="px-2 py-2 whitespace-nowrap font-semibold">
+                    <td className="px-2 py-2 whitespace-nowrap text-center">
                       <span
-                        className={
+                        className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
                           item.priority === 'high'
-                            ? 'text-red-700'
+                            ? 'border-red-200 bg-red-50 text-red-700'
                             : item.priority === 'medium'
-                            ? 'text-amber-700'
-                            : 'text-slate-600'
-                        }
+                            ? 'border-amber-200 bg-amber-50 text-amber-700'
+                            : 'border-slate-200 bg-slate-100 text-slate-600'
+                        }`}
                       >
                         {item.priority === 'high'
                           ? 'Cao'
@@ -863,7 +935,11 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                           : 'Thấp'}
                       </span>
                     </td>
-                    <td className="px-2.5 py-2 text-right font-mono font-semibold">{item.effort}</td>
+                    <td className="px-2.5 py-2 text-right">
+                      <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                        {item.effort}
+                      </span>
+                    </td>
                   </tr>
                 ))}
               </tbody>

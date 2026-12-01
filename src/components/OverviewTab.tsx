@@ -12,7 +12,7 @@ import {
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
-import { PLATFORM_LABELS } from '../lib/scoring';
+import { buildGeoVerdict, getGeoHealth, PLATFORM_LABELS } from '../lib/scoring';
 import { friendlyCopy, technicalDimensionLabel } from '../lib/copy';
 import { getReportDepthForConfig } from '../lib/reportDepth';
 import { CompetitorAnalysisCard } from './CompetitorAnalysisCard';
@@ -223,20 +223,23 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
       ]
     : [];
   const geoTotal = scores?.geo_total ?? 0;
-  const healthLabel =
-    geoTotal >= 75 ? 'Tốt' : geoTotal >= 55 ? 'Khá' : geoTotal >= 40 ? 'Cần cải thiện' : 'Yếu';
-  const healthTone = geoTotal < 55 ? 'bg-[#f04438] text-white' : 'bg-brand-yellow text-ink';
+  const health = getGeoHealth(geoTotal);
+  const healthLabel = health.label;
+  const healthTone =
+    health.tone === 'critical' ? 'bg-[#f04438] text-white' : 'bg-brand-yellow text-ink';
   const brandedScore = scores?.branded_score ?? 0;
   const unbrandedScore = scores?.unbranded_score ?? 0;
   const replacedRate = scores?.replaced_rate ?? 0;
-  const verdict =
-    unbrandedScore < 20 && brandedScore >= 70
-      ? 'AI chỉ nhắc tới bạn khi người dùng đã biết đến thương hiệu. Khi người dùng chưa biết đến thương hiệu, AI gần như không gợi ý.'
-      : replacedRate >= 50
-      ? `AI đang chọn đối thủ thay vì bạn trong ${replacedRate.toFixed(0)}% câu trả lời.`
-      : geoTotal < 50
-      ? 'Website còn khó được AI đọc và gợi ý. Cần cải thiện cả kỹ thuật lẫn nội dung.'
-      : 'Bạn đã có nền tảng tốt. Ưu tiên mở rộng nội dung để AI tự gợi ý nhiều hơn.';
+  const verdict = scores
+    ? buildGeoVerdict({
+        geoTotal: scores.geo_total,
+        brandedScore: scores.branded_score,
+        unbrandedScore: scores.unbranded_score,
+        mentionedRate: scores.mentioned_rate,
+        recommendedRate: scores.recommended_rate,
+        replacedRate: scores.replaced_rate,
+      })
+    : '';
   const topActions = synthesis?.action_plan.slice(0, 3) ?? [];
   const lastResponseAt = audit.responses
     .filter((response) => response.status === 'success')

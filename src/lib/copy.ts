@@ -1,4 +1,8 @@
 const REPLACEMENTS: Array<[RegExp, string]> = [
+  // Review counts are intentionally hidden; only the star rating is shown.
+  [/\(\s*\d[\d.,]*\s+(?:Google\s+)?reviews?\s*\)/gi, ''],
+  [/\b\d[\d.,]*\s+(?:Google\s+)?reviews?\b/gi, ''],
+
   [/\bBranded\b/gi, 'Người dùng đã biết đến thương hiệu'],
   [/\bUnbranded\b/gi, 'Người dùng chưa biết đến thương hiệu'],
   [/\bGEO Total Score\b/gi, 'Điểm GEO'],
@@ -88,12 +92,20 @@ const REPLACEMENTS: Array<[RegExp, string]> = [
 ];
 
 /**
- * Replaces the two legacy labels that customers did not understand.
- * Technical terms (GEO, Technical Readiness, AI Visibility, Action Plan,
- * Schema, robots.txt, Sitemap) stay in English.
+ * Rewrites internal/technical wording into customer-friendly Vietnamese.
+ * Proper nouns and standard acronyms (GEO, AI, SEO, robots.txt, sitemap) stay as-is.
  */
 export function friendlyCopy(text: string): string {
-  return REPLACEMENTS.reduce((value, [pattern, replacement]) => value.replace(pattern, replacement), text);
+  return REPLACEMENTS.reduce(
+    (value, [pattern, replacement]) => value.replace(pattern, replacement),
+    text
+  )
+    .replace(
+      /dữ liệu có cấu trúc\s*\(dữ liệu có cấu trúc(?:\s*\(schema\))?\)/gi,
+      'dữ liệu có cấu trúc'
+    )
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
 }
 
 export function marketLabel(market: string): string {

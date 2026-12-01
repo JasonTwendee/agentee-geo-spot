@@ -21,6 +21,7 @@ export function LocalBusinessCard({ profile, report = false }: LocalBusinessCard
           : 'ui-feature-card px-5 py-4'
       }
       aria-label="Google Business Profile"
+      data-pdf-keep
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
