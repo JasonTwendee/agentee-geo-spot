@@ -151,8 +151,8 @@ export function ActionPlanTab({
                   {item.code}
                 </span>
                 <div className="min-w-0">
-                  <h3 className="font-display text-[15px] font-semibold leading-snug text-ink">{friendlyCopy(item.title)}</h3>
-                  <p className="mt-1 text-[13px] leading-relaxed text-slate-ink">{friendlyCopy(item.description)}</p>
+                  <h3 className="break-words font-display text-[15px] font-semibold leading-snug text-ink">{friendlyCopy(item.title)}</h3>
+                  <p className="mt-1 break-words text-[13px] leading-relaxed text-slate-ink">{friendlyCopy(item.description)}</p>
                 </div>
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -162,9 +162,15 @@ export function ActionPlanTab({
               </div>
             </div>
             <div className="mt-3 rounded-card bg-surface px-3.5 py-2.5 text-[11px] leading-relaxed text-slate-ink">
-              <span className="font-semibold text-ink">Lý do: </span>
-              {friendlyCopy(item.rationale)}
-              <span className="ml-2 font-mono text-[10px] text-muted-ink">· {friendlyCopy(item.evidence_ref)}</span>
+              <div>
+                <span className="font-semibold text-ink">Vì sao ưu tiên: </span>
+                {friendlyCopy(item.rationale)}
+              </div>
+              {item.evidence_ref ? (
+                <div className="mt-1 break-all font-mono text-[10px] text-muted-ink">
+                  Bằng chứng: {friendlyCopy(item.evidence_ref)}
+                </div>
+              ) : null}
             </div>
           </div>
         ))}

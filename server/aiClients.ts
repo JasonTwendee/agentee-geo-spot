@@ -2319,6 +2319,8 @@ Quy tắc bắt buộc khi viết:
 - Chỉ số "tỷ lệ xuất hiện khi bạn không được chọn" chỉ áp dụng cho đối thủ. Không dùng chỉ số này cho thương hiệu của bạn và không suy ra "luôn được chọn" chỉ vì chỉ số đó bằng 0.
 - Với người dùng chưa biết đến thương hiệu: nêu rõ AI chỉ nhắc tới thương hiệu trong bao nhiêu câu; các câu còn lại AI chọn đối thủ nào; lý do trực tiếp từ website.
 - Action plan phải nêu nền tảng/dữ liệu cụ thể theo loại hình; không đề xuất nền tảng nằm trong mục "KHÔNG đề xuất".
+- Action plan viết cho người không chuyên: KHÔNG dùng "schema", "JSON-LD", "AggregateRating" trong title/description. Với việc bổ sung dữ liệu có cấu trúc, dùng câu ngắn gọn như: "Bổ sung thông tin dịch vụ theo cấu trúc chuẩn để Google và AI dễ hiểu hơn." Đưa mã check và chi tiết kỹ thuật vào rationale, không nhét vào title.
+- Mỗi action item: title ngắn (≤ 110 ký tự, không chứa "Gắn với phát hiện:"), description 1–2 câu nêu việc cụ thể trên website, rationale nêu số liệu/check và lý do ưu tiên, evidence_ref là URL hoặc mã check.
 - Với local_service/healthcare/hospitality: không đề xuất LinkedIn, Wikipedia, Author schema hoặc case study B2B.
 - Khi đề xuất cập nhật năm/dateModified, dùng năm hiện tại (${new Date().getFullYear()}), không dùng năm cũ.
 

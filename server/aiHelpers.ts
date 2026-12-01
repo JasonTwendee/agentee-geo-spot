@@ -1,5 +1,6 @@
 import { detectBrandMention } from '../src/lib/scoring.ts';
 import { buildFallbackCompetitorAnalysis } from '../src/lib/competitors.ts';
+import { plainTechReason } from '../src/lib/techCopy.ts';
 import crypto from 'node:crypto';
 import type {
   AIPlatform,
@@ -456,14 +457,12 @@ export function buildDeterministicFallbackSynthesis(params: {
     ],
     action_plan: topFailed.map((check, idx) => ({
       code: `ACT-${String(idx + 1).padStart(2, '0')}`,
-      title: `Khắc phục ${check.id}: ${check.criterion}`,
-      description:
-        check.evidence_excerpt ||
-        `Cập nhật website để đạt trọn vẹn ${check.max_score} điểm cho tiêu chí ${check.criterion}.`,
+      title: plainTechReason(check),
+      description: `Cập nhật website để cải thiện: ${plainTechReason(check).toLowerCase()}.`,
       category: 'technical',
       priority: idx < 3 ? 'high' : 'medium',
       effort: idx < 2 ? 'S' : 'M',
-      rationale: `Tiêu chí ${check.dimension} đang ở trạng thái ${check.result} (${check.score}/${check.max_score}).`,
+      rationale: `Tiêu chí ${check.id} đang ở trạng thái ${check.result} (${check.score}/${check.max_score}): ${check.criterion}.`,
       evidence_ref: check.evidence_url || config.website_url,
     })),
     competitor_analysis: buildFallbackCompetitorAnalysis(scores),
