@@ -47,7 +47,12 @@ kcadm.sh update realms/geospot -s loginTheme=geospot \
   -s 'supportedLocales=["vi","en"]' -s defaultLocale=vi
 ```
 
-Sau khi sửa `login.ftl`/CSS, phải **recreate** container Keycloak (không chỉ
+Theme có 2 trang custom: `login.ftl` và `login-update-password.ftl` (màn đổi mật khẩu
+khi admin tạo account). Các trang Keycloak khác dùng template cha `keycloak.v2`,
+nên **không** override `styles` trong `theme.properties`; nếu override, các trang
+đó sẽ mất CSS và vỡ layout. CSS riêng được link trực tiếp trong 2 file `.ftl`.
+
+Sau khi sửa `login.ftl`/`login-update-password.ftl`/CSS, phải **recreate** container Keycloak (không chỉ
 restart) để xóa theme resource cache:
 
 ```bash

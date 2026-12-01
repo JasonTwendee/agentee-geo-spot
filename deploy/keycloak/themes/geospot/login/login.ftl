@@ -36,13 +36,13 @@
           <span class="geo-eyebrow">GEO AUDIT PLATFORM</span>
           <h1>Đo mức độ hiện diện của bạn trên AI Search.</h1>
           <p>
-            Kiểm toán kỹ thuật D1–D6, đo câu trả lời thật trên ChatGPT / Claude / DeepSeek
+            Đánh giá kỹ thuật D1–D6, đo câu trả lời thật trên ChatGPT / Claude / DeepSeek
             và nhận kế hoạch hành động ưu tiên.
           </p>
           <ul class="geo-points">
-            <li><span>01</span> Technical Readiness D1–D6</li>
-            <li><span>02</span> AI Visibility trên 3 nền tảng</li>
-            <li><span>03</span> Action Plan + báo cáo PDF</li>
+            <li><span>01</span> Điểm kỹ thuật D1–D6</li>
+            <li><span>02</span> Mức độ hiển thị trên AI</li>
+            <li><span>03</span> Kế hoạch hành động + báo cáo PDF</li>
           </ul>
         </div>
 
