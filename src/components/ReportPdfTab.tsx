@@ -970,24 +970,23 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
             loại khỏi mẫu số: {scores?.missing_responses_count ?? 0}.
           </p>
           <p>
-            <strong>Chuẩn đo:</strong> Báo cáo áp dụng khung IAB AI Visibility Measurement (4P:
-            Presence → Prominence → Portrayal → Persuasion). Mức đo hiện tại:{' '}
-            <strong>{iabGrade.level === 'Directional' ? 'Directional (định hướng)' : 'Exploratory (khám phá)'}</strong>{' '}
+            <strong>Chuẩn đo:</strong> Báo cáo áp dụng khung đo mức hiển thị AI của IAB gồm 4 lớp:
+            Hiện diện → Nổi bật → Mô tả → Thuyết phục. Mức đo hiện tại:{' '}
+            <strong>{iabGrade.level === 'Directional' ? 'Định hướng' : 'Khám phá'}</strong>{' '}
             ({iabGrade.uniqueQueries} câu hỏi · {iabGrade.repeats} lần lặp · {iabGrade.intents} nhóm nhu cầu ·{' '}
             {iabGrade.platforms} nền tảng).
           </p>
           <p>
             <strong>Đã đo:</strong> tỷ lệ được nhắc tới, tỷ lệ trích dẫn website, thị phần nhắc, vị trí,
-            Top 3/5/10, sắc thái (heuristic từ positive/negative attributes), tỷ lệ tín hiệu tiêu cực,
-            mức độ gợi ý (heuristic từ visibility level). <strong>Chưa đo:</strong>{' '}
-            tỷ lệ ảo giác (Hallucination), tỷ lệ sai thông tin (Factual Inaccuracy), Post-Citation CTR —
-            cần QA thủ công và analytics để đạt decision-grade.
+            Top 3/5/10, sắc thái (tính từ thuộc tính AI nêu), tỷ lệ tín hiệu tiêu cực, mức độ gợi ý
+            (tính từ mức hiển thị). <strong>Chưa đo:</strong> tỷ lệ ảo giác, tỷ lệ sai thông tin, tỷ lệ
+            click sau trích dẫn — cần kiểm tra thủ công và dữ liệu analytics để đủ độ tin cậy.
           </p>
           <p>
-            <strong>Lưu ý:</strong> Kết quả thu thập qua API kèm Web Search phản ánh sát độ hiện diện
+            <strong>Lưu ý:</strong> Kết quả thu thập qua API kèm tìm kiếm web phản ánh sát độ hiện diện
             tại thời điểm đo, có thể dao động nhẹ so với giao diện trò chuyện cá nhân hóa của người dùng.
             Hệ thống ưu tiên dùng lại kết quả trong 24 giờ để tiết kiệm chi phí; nút Đo lại AI sẽ đo mới.
-            Điểm tổng GEO chỉ là lớp trình bày; các chỉ số 4P thành phần mới là ngôn ngữ đo chính thức.
+            Điểm GEO chỉ là lớp trình bày; các chỉ số 4P thành phần mới là thước đo chính.
           </p>
         </section>
         )}
@@ -1001,7 +1000,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               </h2>
               <p className="mt-0.5 text-[11px] text-slate-500">
                 Tổng hợp theo từng câu hỏi ({groupedAppendix.length} câu), trích nguồn chính và phát hiện trọng tâm.
-                Nội dung hiển thị bằng tiếng Việt; bản gốc được lưu trong JSON/Evidence để bảo toàn bằng chứng.
+                Nội dung hiển thị bằng tiếng Việt; bản gốc được lưu trong JSON và mục Bằng chứng để bảo toàn dữ liệu.
               </p>
             </div>
 
