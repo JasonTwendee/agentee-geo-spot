@@ -1,5 +1,5 @@
 import { AlertTriangle, TrendingDown, Users } from 'lucide-react';
-import { friendlyCopy } from '../lib/copy';
+import { plainTechReason } from '../lib/techCopy';
 import type { AuditRun } from '../types/audit';
 
 interface UnbrandedDiagnosisProps {
@@ -62,8 +62,8 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
     )
     .slice(0, 3);
   const gapSummary =
-    [...reasons.map((reason) => reason.criterion), ...negativeSignals].slice(0, 4).join('; ') ||
-    'dịch vụ, giá/menu, review, khu vực phục vụ';
+    [...reasons.map((reason) => plainTechReason(reason)), ...negativeSignals].slice(0, 4).join('; ') ||
+    'thông tin dịch vụ, giá, đánh giá và khu vực phục vụ';
 
   return (
     <section
@@ -166,12 +166,7 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
             {reasons.map((reason) => (
               <li key={reason.id} className="flex gap-1.5 text-[10px] leading-relaxed text-[#7a1a12]">
                 <span className="font-mono font-bold text-[#b42318]">•</span>
-                <span>
-                  {friendlyCopy(reason.criterion)}
-                  {reason.evidence_excerpt ? (
-                    <span className="text-[#9f1d14]/75"> — {reason.evidence_excerpt.slice(0, 160)}</span>
-                  ) : null}
-                </span>
+                <span>{plainTechReason(reason)}</span>
               </li>
             ))}
           </ul>

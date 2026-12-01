@@ -5,6 +5,7 @@ import {
   isSelfProviderName,
 } from '../src/lib/scoring.ts';
 import { getBusinessTypeGuidance, normalizeBusinessType } from '../src/lib/businessType.ts';
+import { plainTechReason } from '../src/lib/techCopy.ts';
 import type {
   AIPlatform,
   AIResponseRecord,
@@ -2220,7 +2221,7 @@ Số liệu tổng hợp (đã tính bằng code):
       .slice(0, 8)
       .map(
         (c) =>
-          `${c.name}${c.is_self ? ' (Thương hiệu)' : ''}: ${c.mentions} lần nhắc, ${c.recommendations} lần khuyên dùng, tỷ lệ khuyên dùng ${c.recommendation_rate ?? 0}%, tỷ lệ xuất hiện khi bạn không được chọn ${c.win_rate ?? 0}%, vị trí TB ${c.avg_position ?? '—'}${c.is_leader ? ' [ĐỐI THỦ DẪN ĐẦU]' : ''}`
+          `${c.name}${c.is_self ? ' (Thương hiệu)' : ''}: ${c.mentions} lần nhắc, ${c.recommendations} lần khuyên dùng, tỷ lệ khuyên dùng ${c.recommendation_rate ?? 0}%, vị trí TB ${c.avg_position ?? '—'}${c.is_self ? '' : `, tỷ lệ xuất hiện khi bạn không được chọn ${c.win_rate ?? 0}%`}${c.is_leader ? ' [ĐỐI THỦ DẪN ĐẦU]' : ''}`
       )
       .join('; ') || 'Chưa có'
   }
@@ -2248,7 +2249,10 @@ ${
 
 Các tiêu chí kỹ thuật chưa đạt / đạt một phần:
 ${failedTechChecks
-  .map((c) => `- [${c.id} / ${c.dimension}] ${c.criterion} (${c.result}: ${c.score}/${c.max_score}) -> ${c.evidence_excerpt ?? ''}`)
+  .map(
+    (c) =>
+      `- [${c.id}] ${plainTechReason(c)} | Chi tiết kỹ thuật để tham chiếu: ${c.criterion} (${c.result}: ${c.score}/${c.max_score}) -> ${c.evidence_excerpt ?? ''}`
+  )
   .join('\n')}
 
 Quy tắc bắt buộc khi viết:
@@ -2258,14 +2262,15 @@ Quy tắc bắt buộc khi viết:
 - Mỗi điểm yếu chỉ 2–3 câu: (1) AI không chọn bạn vì lý do gì, diễn giải dễ hiểu; (2) đối thủ nào đang được chọn thay thế; (3) bằng chứng kỹ thuật trong ngoặc nếu có.
 - Phân biệt rõ 3 mức: "được nhắc tên" ≠ "được khuyên dùng" ≠ "được chọn thay thế". Chỉ nói một đối thủ "được chọn thay thế" khi đối thủ đó xuất hiện trong danh sách câu hỏi AI không chọn bạn.
 - Không coi Wikipedia, LinkedIn, Google, YouTube, G2, Capterra, Clutch hoặc directory là đối thủ; đó là nguồn tham chiếu. Không tự tạo đối thủ ngoài danh sách đã cung cấp.
-- Khi nhận định đối thủ, ưu tiên đối thủ có tỷ lệ khuyên dùng và tỷ lệ thắng cao nhất; nêu đúng số liệu, không suy đoán lý do ngoài bằng chứng.
+- Khi nhận định đối thủ, ưu tiên đối thủ có tỷ lệ khuyên dùng và tỷ lệ xuất hiện thay thế cao nhất; nêu đúng số liệu, không suy đoán lý do ngoài bằng chứng.
+- Chỉ số "tỷ lệ xuất hiện khi bạn không được chọn" chỉ áp dụng cho đối thủ. Không dùng chỉ số này cho thương hiệu của bạn và không suy ra "luôn được chọn" chỉ vì chỉ số đó bằng 0.
 - Với khách chưa biết tên: nêu rõ AI chỉ nhắc thương hiệu trong bao nhiêu câu; các câu còn lại AI chọn đối thủ nào; lý do trực tiếp từ website.
 - Action plan phải nêu nền tảng/dữ liệu cụ thể theo loại hình; không đề xuất nền tảng nằm trong mục "KHÔNG đề xuất".
 - Với local_service/healthcare/hospitality: không đề xuất LinkedIn, Wikipedia, Author schema hoặc case study B2B.
 - Khi đề xuất cập nhật năm/dateModified, dùng năm hiện tại (${new Date().getFullYear()}), không dùng năm cũ.
 
 Yêu cầu đầu ra JSON:
-- executive_summary: 2-3 đoạn ngắn tổng kết tình trạng sức khỏe AI, nêu rõ sự chênh lệch giữa "khi khách đã biết tên" và "khi khách chưa biết tên", giữa "điểm kỹ thuật" và "mức độ hiển thị trên AI". Ngôn ngữ chính là tiếng Việt; chỉ giữ thuật ngữ chuyên ngành tiếng Anh khi thật cần (GEO, AI, IAB, Top 3/5/10, Schema, robots.txt). Các cụm Technical Readiness, AI Visibility, Action Plan phải viết là "Điểm kỹ thuật", "Mức độ hiển thị trên AI", "Kế hoạch hành động". Không dùng Branded/Unbranded.
+- executive_summary: 2-3 đoạn ngắn, mỗi đoạn cách nhau bằng hai ký tự xuống dòng (\n\n), tổng kết tình trạng sức khỏe AI, nêu rõ sự chênh lệch giữa "khi khách đã biết tên" và "khi khách chưa biết tên", giữa "điểm kỹ thuật" và "mức độ hiển thị trên AI". Ngôn ngữ chính là tiếng Việt; chỉ giữ thuật ngữ chuyên ngành tiếng Anh khi thật cần (GEO, AI, IAB, Top 3/5/10, Schema, robots.txt). Các cụm Technical Readiness, AI Visibility, Action Plan phải viết là "Điểm kỹ thuật", "Mức độ hiển thị trên AI", "Kế hoạch hành động". Không dùng Branded/Unbranded.
 - top_findings: 3 phát hiện quan trọng nhất gắn với số liệu thật, viết dễ hiểu.
 - strengths: 2-4 điểm mạnh cần giữ.
 - weaknesses: 2-4 điểm yếu cốt lõi, mỗi điểm yếu 2-3 câu theo hướng dẫn ở trên; không đặt mã D1–D6 ở đầu câu.
