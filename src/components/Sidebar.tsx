@@ -125,7 +125,7 @@ function AuditRow({
           onDelete(audit.id);
         }}
         className="absolute right-2 top-2 rounded-pill p-2.5 text-muted-ink opacity-0 transition-opacity hover:bg-coral-light hover:text-[#600000] focus-visible:opacity-100 group-hover:opacity-100"
-        aria-label={`Xóa phiên kiểm toán ${audit.config.brand_name}`}
+        aria-label={`Xóa phiên đánh giá ${audit.config.brand_name}`}
       >
         <Trash2 className="h-3.5 w-3.5" />
       </button>
@@ -170,7 +170,7 @@ export function Sidebar({
         className={`no-print fixed inset-y-0 left-0 z-40 flex w-[284px] shrink-0 flex-col border-r border-hairline bg-canvas transition-transform duration-200 lg:static lg:translate-x-0 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
-        aria-label="Danh sách khách hàng và phiên kiểm toán"
+        aria-label="Danh sách khách hàng và phiên đánh giá"
       >
         <div className="flex items-center justify-between border-b border-hairline px-5 py-5">
           <div className="flex items-center gap-3">
@@ -202,7 +202,7 @@ export function Sidebar({
             className="ui-btn-primary w-full"
           >
             <Plus className="h-4 w-4" />
-            <span>Tạo phiên kiểm toán</span>
+            <span>Tạo phiên đánh giá</span>
           </button>
         </div>
 
@@ -216,7 +216,7 @@ export function Sidebar({
 
           {brands.length === 0 ? (
             <div className="mx-2 rounded-card border border-dashed border-hairline bg-surface/60 px-4 py-6 text-sm leading-relaxed text-slate-ink">
-              Chưa có khách hàng nào. Nhấn &ldquo;Tạo phiên kiểm toán&rdquo; để bắt đầu.
+              Chưa có khách hàng nào. Nhấn &ldquo;Tạo phiên đánh giá&rdquo; để bắt đầu.
             </div>
           ) : (
             <ul className="space-y-2">
@@ -248,7 +248,7 @@ export function Sidebar({
                               </div>
                               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                                 <span className="ui-pill bg-surface text-slate-ink">
-                                  {brand.auditCount} lần kiểm toán
+                                  {brand.auditCount} lần đánh giá
                                 </span>
                                 {brand.isSample && <span className="ui-pill bg-surface text-slate-ink">Mẫu</span>}
                               </div>
@@ -319,7 +319,7 @@ export function Sidebar({
             </div>
             <div
               className="mt-2 flex items-center gap-1.5 text-[10px] font-semibold text-muted-ink"
-              title={providerReady ? 'Có ít nhất một nhà cung cấp AI khả dụng' : 'Cần nạp credit hoặc bật Gemini Search để tạo phiên kiểm toán mới'}
+              title={providerReady ? 'Có ít nhất một nhà cung cấp AI khả dụng' : 'Cần nạp credit hoặc bật Gemini Search để tạo phiên đánh giá mới'}
             >
               <span className={`h-1.5 w-1.5 rounded-full ${providerReady ? 'bg-success' : 'bg-[#f04438]'}`} />
               Nhà cung cấp AI: {providerReady ? 'Sẵn sàng' : 'Tạm khoá'}

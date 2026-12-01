@@ -105,7 +105,7 @@ function buildCostEstimate(auditLevel: string, platformCount: number) {
 function requireAudit(req: express.Request, res: express.Response): AuditRun | null {
   const run = findAccessibleAudit(req, req.params.id);
   if (!run) {
-    res.status(404).json({ error: 'Không tìm thấy phiên kiểm toán.' });
+    res.status(404).json({ error: 'Không tìm thấy phiên đánh giá.' });
     return null;
   }
   return run;
@@ -658,7 +658,7 @@ async function startServer() {
     try {
       const updated = await executeReanalyzeOnly(run.id);
       if (!updated) {
-        res.status(404).json({ error: 'Không tìm thấy phiên kiểm toán.' });
+        res.status(404).json({ error: 'Không tìm thấy phiên đánh giá.' });
         return;
       }
       res.json({ audit: updated });
@@ -749,7 +749,7 @@ async function startServer() {
     if (!run) return;
     const ok = auditStore.delete(run.id);
     if (!ok) {
-      res.status(404).json({ error: 'Không tìm thấy phiên kiểm toán.' });
+      res.status(404).json({ error: 'Không tìm thấy phiên đánh giá.' });
       return;
     }
     res.json({ ok: true });

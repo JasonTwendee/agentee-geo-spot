@@ -125,7 +125,7 @@ export function NewAuditModal({
 
     const trimmedUrl = websiteUrl.trim();
     if (!trimmedUrl) {
-      setError('Vui lòng nhập URL website cần kiểm toán.');
+      setError('Vui lòng nhập URL website cần đánh giá.');
       return;
     }
 
@@ -152,7 +152,7 @@ export function NewAuditModal({
       setWebsiteUrl('');
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể khởi tạo phiên kiểm toán.');
+      setError(err instanceof Error ? err.message : 'Không thể khởi tạo phiên đánh giá.');
     } finally {
       setSubmitting(false);
     }
@@ -187,7 +187,7 @@ export function NewAuditModal({
 
             <span className="mt-10 inline-flex items-center gap-1.5 rounded-pill border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-semibold text-white/85">
               <Bot className="h-3.5 w-3.5" />
-              Kiểm toán GEO
+              Đánh giá GEO
             </span>
             <h2 className="mt-4 font-display text-[32px] font-semibold leading-[1.12] tracking-[-0.03em]">
               Đo mức độ hiện diện của bạn trên AI Search.
@@ -215,7 +215,7 @@ export function NewAuditModal({
 
           <div className="relative mt-10 flex items-center gap-2 border-t border-white/10 pt-5 text-[11px] text-white/50">
             <Timer className="h-3.5 w-3.5" />
-            Lần kiểm toán đầu thường hoàn tất trong 2–30 phút tùy mức độ.
+            Lần đánh giá đầu thường hoàn tất trong 2–30 phút tùy mức độ.
           </div>
         </aside>
 
@@ -228,7 +228,7 @@ export function NewAuditModal({
                 <span className="font-display text-sm font-bold text-ink">GEOSpot</span>
               </div>
               <h1 id="new-audit-title" className="mt-2 font-display text-xl font-semibold tracking-tight text-ink lg:mt-0">
-                Khởi tạo phiên kiểm toán GEO
+                Khởi tạo phiên đánh giá GEO
               </h1>
               <p className="mt-1 text-xs leading-relaxed text-slate-ink">
                 Chỉ cần website URL — hệ thống tự nhận diện thương hiệu, thị trường và đối thủ.
@@ -273,7 +273,7 @@ export function NewAuditModal({
 
               <div>
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="text-sm font-semibold text-ink">Mức độ kiểm toán</span>
+                  <span className="text-sm font-semibold text-ink">Mức độ đánh giá</span>
                   <span className="text-[11px] text-muted-ink">Có thể chạy lại sau</span>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-3">
@@ -396,7 +396,7 @@ export function NewAuditModal({
 
               <div className="rounded-card border border-hairline-soft bg-canvas px-4 py-4">
                 <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-ink">
-                  Quy trình kiểm toán
+                  Quy trình đánh giá
                 </div>
                 <ol className="mt-3 grid grid-cols-1 gap-2 text-[11px] leading-relaxed text-slate-ink sm:grid-cols-2">
                   {[
@@ -427,7 +427,7 @@ export function NewAuditModal({
                   Hủy
                 </button>
                 <button type="submit" disabled={submitting || platforms.length === 0} className="ui-btn-primary px-5 py-2.5">
-                  {submitting ? 'Đang khởi tạo...' : 'Bắt đầu kiểm toán'}
+                  {submitting ? 'Đang khởi tạo...' : 'Bắt đầu đánh giá'}
                   {!submitting && <ArrowRight className="h-4 w-4" />}
                 </button>
               </div>

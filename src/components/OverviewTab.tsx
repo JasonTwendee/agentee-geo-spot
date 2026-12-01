@@ -162,7 +162,7 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
             <div>
               <span className="ui-pill bg-yellow-light text-[#746019]">Đang chuẩn bị dữ liệu</span>
               <h2 className="mt-3 font-display text-xl font-semibold tracking-tight text-ink">
-                Khung báo cáo kiểm toán GEO cho {config.brand_name}
+                Khung báo cáo đánh giá GEO cho {config.brand_name}
               </h2>
               <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-ink">
                 Hệ thống đang crawl website và sinh câu hỏi. Dưới đây là cấu trúc báo cáo bạn sẽ nhận được.

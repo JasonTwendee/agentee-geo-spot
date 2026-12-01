@@ -112,7 +112,7 @@ export function QuestionsTab({
           <div>
             <span className="ui-label">Bộ câu hỏi</span>
             <h2 className="mt-1 font-display text-xl font-semibold tracking-tight text-ink">
-              Bộ câu hỏi kiểm toán
+              Bộ câu hỏi đánh giá
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-ink">
               Duyệt câu hỏi trước khi gửi AI. Có thể sửa, thêm hoặc sinh lại; câu hỏi gốc giữ ngôn ngữ thị trường, bản dịch tiếng Việt chỉ để đọc.

@@ -280,7 +280,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
         {/* Executive Cover Header Band */}
         <header className="rounded-card bg-brand px-7 py-6 text-white" data-pdf-keep>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 pb-3 text-[11px] font-medium text-brand-yellow">
-            <span>AGENTEE GEOSpot · BÁO CÁO KIỂM TOÁN HIỆN DIỆN AI (GEO AUDIT)</span>
+            <span>AGENTEE GEOSpot · BÁO CÁO ĐÁNH GIÁ HIỆN DIỆN AI (GEO AUDIT)</span>
             <span className="flex items-center gap-2 font-mono text-white/50">
               <span>
                 {depth.label} · {depth.level} · {config.repeat_count} run/nền tảng

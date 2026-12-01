@@ -273,14 +273,14 @@ export default function App() {
     });
     const data = await parseApiJson<{ audit?: AuditRun; error?: string }>(res);
     if (!res.ok || !data.audit) {
-      throw new Error(data.error || 'Không thể khởi tạo phiên kiểm toán.');
+      throw new Error(data.error || 'Không thể khởi tạo phiên đánh giá.');
     }
     await fetchListAndHealth();
     setSelectedId(data.audit.id);
     applyAudit(data.audit);
     setNewAuditPrefillUrl('');
     setActiveTab('progress');
-    showToast('Đã tạo phiên kiểm toán. Đang đọc dữ liệu website...');
+    showToast('Đã tạo phiên đánh giá. Đang đọc dữ liệu website...');
   };
 
   const handleDeleteAudit = async (id: string) => {
@@ -504,7 +504,7 @@ export default function App() {
                 type="button"
                 onClick={() => setMobileSidebarOpen(true)}
                 className="ui-icon-btn lg:hidden"
-                aria-label="Mở danh sách phiên kiểm toán"
+                aria-label="Mở danh sách phiên đánh giá"
               >
                 <Menu className="h-5 w-5" />
               </button>
@@ -515,14 +515,14 @@ export default function App() {
                 <div className="hidden truncate text-[11px] text-muted-ink sm:block">
                   {headerWebsite
                     ? headerWebsite.replace(/^https?:\/\//, '')
-                    : 'Không gian kiểm toán GEO'}
+                    : 'Không gian đánh giá GEO'}
                 </div>
               </div>
             </div>
 
             <nav
               className="hidden items-center gap-1 rounded-pill border border-hairline bg-canvas p-1 md:flex"
-              aria-label="Khu vực kiểm toán GEO"
+              aria-label="Khu vực đánh giá GEO"
               role="tablist"
             >
               {TAB_ITEMS.map((tab) => {
@@ -547,7 +547,7 @@ export default function App() {
                 type="button"
                 onClick={() => openNewAudit()}
                 className="ui-btn-primary px-3 py-2 md:hidden"
-                aria-label="Tạo phiên kiểm toán"
+                aria-label="Tạo phiên đánh giá"
               >
                 <Plus className="h-4 w-4" />
               </button>
@@ -649,7 +649,7 @@ export default function App() {
           <div
             className="mx-auto flex w-full max-w-[1280px] gap-1.5 overflow-x-auto px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             role="tablist"
-            aria-label="Khu vực kiểm toán GEO trên mobile"
+            aria-label="Khu vực đánh giá GEO trên mobile"
           >
             {TAB_ITEMS.map((tab) => (
               <button
@@ -735,10 +735,10 @@ export default function App() {
                 <BrandMark size={52} />
               </div>
               <h1 className="mt-4 font-display text-xl font-semibold text-ink">
-                Chưa có phiên kiểm toán nào
+                Chưa có phiên đánh giá nào
               </h1>
               <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-ink">
-                Bắt đầu bằng một website URL. Hệ thống sẽ chạy kiểm toán GEO và trả về điểm số,
+                Bắt đầu bằng một website URL. Hệ thống sẽ chạy đánh giá GEO và trả về điểm số,
                 bằng chứng cùng kế hoạch hành động cải thiện.
               </p>
               <button
@@ -747,14 +747,14 @@ export default function App() {
                 className="ui-btn-primary mt-5"
               >
                 <Plus className="h-4 w-4" />
-                Tạo phiên kiểm toán
+                Tạo phiên đánh giá
               </button>
             </div>
           ) : !activeAudit || activeAudit.id !== selectedId ? (
-            <div className="space-y-4" aria-busy="true" role="status" aria-label="Đang tải dữ liệu kiểm toán">
+            <div className="space-y-4" aria-busy="true" role="status" aria-label="Đang tải dữ liệu đánh giá">
               <div className="flex items-center gap-2 text-sm text-muted-ink">
                 <Loader2 className="h-4 w-4 animate-spin text-brand" />
-                Đang tải dữ liệu kiểm toán...
+                Đang tải dữ liệu đánh giá...
               </div>
               <div className="h-16 animate-pulse rounded-card bg-hairline-soft" />
               <div className="h-64 animate-pulse rounded-feature bg-hairline-soft" />

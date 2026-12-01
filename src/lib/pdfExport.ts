@@ -116,7 +116,7 @@ export async function exportElementToPdf(params: {
     if (i > 0) {
       pdf.setFontSize(7.5);
       pdf.setTextColor(100, 116, 139);
-      pdf.text(`Agentee GEOSpot · Báo cáo Kiểm toán GEO Audit`, marginX, 7.5);
+      pdf.text(`Agentee GEOSpot · Báo cáo Đánh giá GEO Audit`, marginX, 7.5);
       pdf.text(brandLabel, pageWidthMm - marginX, 7.5, { align: 'right' });
       pdf.setDrawColor(226, 232, 240);
       pdf.setLineWidth(0.25);

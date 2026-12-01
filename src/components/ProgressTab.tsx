@@ -228,7 +228,7 @@ export function ProgressTab({ brand, selectedId, onSelectAudit, onCreateAudit }:
             <span className="ui-label">Tiến trình khách hàng</span>
             <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight text-ink">{brand.name}</h1>
             <p className="mt-1 text-xs text-slate-ink">
-              {brand.websiteUrl.replace(/^https?:\/\//, '')} · {marketLabel(brand.market)} · {brand.auditCount} lần kiểm toán
+              {brand.websiteUrl.replace(/^https?:\/\//, '')} · {marketLabel(brand.market)} · {brand.auditCount} lần đánh giá
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <DeltaPill delta={brand.delta} />
@@ -243,14 +243,14 @@ export function ProgressTab({ brand, selectedId, onSelectAudit, onCreateAudit }:
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => onCreateAudit(brand.websiteUrl)} className="ui-btn-primary">
               <Plus className="h-4 w-4" />
-              Tạo lần kiểm toán mới
+              Tạo lần đánh giá mới
             </button>
             <button
               type="button"
               onClick={() => onSelectAudit(brand.latest.id)}
               className="ui-btn-secondary"
             >
-              Mở lần kiểm toán mới nhất
+              Mở lần đánh giá mới nhất
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
             <button type="button" onClick={() => void copyBrandLink()} className="ui-btn-secondary">
@@ -271,16 +271,16 @@ export function ProgressTab({ brand, selectedId, onSelectAudit, onCreateAudit }:
             </div>
             <p className="mt-3 text-sm leading-relaxed text-white/80">
               {brand.delta === null
-                ? 'Đây là mốc đầu tiên. Chạy thêm một lần kiểm toán sau khi triển khai kế hoạch hành động để đo tiến bộ.'
+                ? 'Đây là mốc đầu tiên. Chạy thêm một lần đánh giá sau khi triển khai kế hoạch hành động để đo tiến bộ.'
                 : brand.delta > 0
-                ? `Tăng ${brand.delta.toFixed(1)} điểm so với lần kiểm toán trước.`
+                ? `Tăng ${brand.delta.toFixed(1)} điểm so với lần đánh giá trước.`
                 : brand.delta < 0
-                ? `Giảm ${Math.abs(brand.delta).toFixed(1)} điểm so với lần kiểm toán trước.`
-                : 'Điểm giữ nguyên so với lần kiểm toán trước.'}
+                ? `Giảm ${Math.abs(brand.delta).toFixed(1)} điểm so với lần đánh giá trước.`
+                : 'Điểm giữ nguyên so với lần đánh giá trước.'}
             </p>
             <div className="mt-5 flex items-center gap-2 text-[11px] text-white/55">
               <ArrowUpRight className="h-3.5 w-3.5" />
-              {brand.completedCount}/{brand.auditCount} lần kiểm toán đã có điểm
+              {brand.completedCount}/{brand.auditCount} lần đánh giá đã có điểm
             </div>
           </div>
 
@@ -311,7 +311,7 @@ export function ProgressTab({ brand, selectedId, onSelectAudit, onCreateAudit }:
 
       {hasMixedConfig && (
         <div className="rounded-card border border-amber-200 bg-amber-50 px-4 py-3 text-[11px] leading-relaxed text-amber-900">
-          <strong>Lưu ý so sánh:</strong> các lần kiểm toán dùng nền tảng hoặc cấu hình câu hỏi khác nhau.
+          <strong>Lưu ý so sánh:</strong> các lần đánh giá dùng nền tảng hoặc cấu hình câu hỏi khác nhau.
           Delta và biểu đồ chỉ mang tính tham khảo; IAB khuyến nghị so sánh trên cùng bộ câu hỏi và cùng nền tảng.
         </div>
       )}
@@ -322,7 +322,7 @@ export function ProgressTab({ brand, selectedId, onSelectAudit, onCreateAudit }:
             <div>
               <span className="ui-label">Tiến trình</span>
               <h2 className="mt-1 font-display text-lg font-semibold tracking-tight text-ink">
-                Điểm GEO qua các lần kiểm toán
+                Điểm GEO qua các lần đánh giá
               </h2>
             </div>
             <span className="ui-pill bg-surface text-slate-ink">{brand.completedCount} mốc</span>
@@ -335,7 +335,7 @@ export function ProgressTab({ brand, selectedId, onSelectAudit, onCreateAudit }:
         <div className="ui-feature-card lg:col-span-5">
           <span className="ui-label">Lịch sử</span>
           <h2 className="mt-1 font-display text-lg font-semibold tracking-tight text-ink">
-            Các lần kiểm toán
+            Các lần đánh giá
           </h2>
           <div className="mt-4 divide-y divide-hairline-soft">
             {brand.audits.map((audit, index) => {
@@ -377,7 +377,7 @@ export function ProgressTab({ brand, selectedId, onSelectAudit, onCreateAudit }:
 
           {brand.completedCount < 2 && (
             <p className="mt-4 rounded-card bg-yellow-light/45 p-3 text-[11px] leading-relaxed text-slate-ink">
-              Cần ít nhất 2 lần kiểm toán có điểm để so sánh tiến trình. Chạy lại sau khi triển khai kế hoạch hành động.
+              Cần ít nhất 2 lần đánh giá có điểm để so sánh tiến trình. Chạy lại sau khi triển khai kế hoạch hành động.
             </p>
           )}
         </div>

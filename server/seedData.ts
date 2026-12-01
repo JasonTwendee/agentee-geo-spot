@@ -730,7 +730,7 @@ function createTwendeeSample(): AuditRun {
       max_crawl_pages: 30,
     },
     status: 'done',
-    progress_message: 'Hoàn thành kiểm toán mẫu',
+    progress_message: 'Hoàn thành đánh giá mẫu',
     created_at: '2026-11-20T09:00:00Z',
     updated_at: '2026-11-20T09:25:00Z',
     technical,
