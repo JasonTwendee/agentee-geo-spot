@@ -19,6 +19,7 @@ import type {
   TechCheckItem,
   VisibilityLevel,
 } from '../src/types/audit';
+import type { CompetitorEvidenceItem } from '../src/types/competitor';
 import { aiCache } from './aiCache.ts';
 import { resolveAndVerifyCitations } from './citationResolver.ts';
 import {
@@ -394,6 +395,55 @@ function parseJsonResponseText<T>(raw: string): T {
   }
 
   return JSON.parse(trimmed) as T;
+}
+
+async function resolveReportModel(anthropicKey: string): Promise<string | null> {
+  const preferred = process.env.REPORT_MODEL?.trim();
+  const models = await resolveAnthropicModels(anthropicKey);
+  if (preferred && models.includes(preferred)) return preferred;
+  return (
+    models.find((model) => /claude-.*sonnet-5-5/i.test(model)) ??
+    models.find((model) => /claude-.*sonnet/i.test(model)) ??
+    models.find((model) => /claude-.*opus/i.test(model)) ??
+    null
+  );
+}
+
+/**
+ * Final report + competitor analysis are generated once per audit, so a
+ * stronger reasoning model is worth the extra cost here. Collection and
+ * per-response classification stay on the cheaper models.
+ */
+async function callAnthropicReportJson<T>(
+  prompt: string,
+  maxTokens = 8000
+): Promise<T | null> {
+  const anthropicKey = process.env.ANTHROPIC_API_KEY;
+  if (!anthropicKey) return null;
+  try {
+    const model = await resolveReportModel(anthropicKey);
+    if (!model) return null;
+    const body = await withRetry(() =>
+      postAnthropicMessages({
+        anthropicKey,
+        model,
+        maxTokens,
+        systemText:
+          'Bạn là chuyên gia phân tích GEO và cạnh tranh. Chỉ trả về JSON hợp lệ theo đúng schema được yêu cầu, không thêm markdown hay lời giải thích ngoài JSON.',
+        messages: [{ role: 'user', content: prompt }],
+        disableThinking: true,
+      })
+    );
+    const blocks = Array.isArray(body.content)
+      ? (body.content as AnthropicContentBlock[])
+      : [];
+    const { textParts } = extractAnthropicBlocks(blocks);
+    const text = textParts.join('\n').trim();
+    if (!text) return null;
+    return parseJsonResponseText<T>(text);
+  } catch {
+    return null;
+  }
 }
 
 async function callFallbackJsonProvider(prompt: string): Promise<string | null> {
@@ -2122,8 +2172,16 @@ export async function synthesizeActionPlanWithLLM(params: {
   failedTechChecks: TechCheckItem[];
   businessType?: string;
   localBusiness?: LocalBusinessProfile;
+  competitorEvidence?: CompetitorEvidenceItem[];
 }): Promise<ReportSynthesis> {
-  const { config, scores, failedTechChecks, businessType, localBusiness } = params;
+  const {
+    config,
+    scores,
+    failedTechChecks,
+    businessType,
+    localBusiness,
+    competitorEvidence = [],
+  } = params;
   const resolvedBusinessType = businessType || config.business_type || 'other';
   const guidance = getBusinessTypeGuidance(resolvedBusinessType);
   const actionPlanTarget = config.audit_level === 'low' ? '3' : '10';
@@ -2157,14 +2215,36 @@ Số liệu tổng hợp (đã tính bằng code):
 - Tỷ lệ được nhắc: ${scores.mentioned_rate}% | Khuyên dùng: ${scores.recommended_rate}% | Top 3: ${scores.top3_rate}% | Top 5: ${scores.top5_rate}% | Top 10: ${scores.top10_rate}% | Trích nguồn: ${scores.cited_rate}% | Bị đối thủ thay thế: ${scores.replaced_rate}%
 - Điểm theo nền tảng: ${scores.by_platform.map((p) => `${p.label}: ${p.score}`).join('; ')}
 - Điểm theo nhóm câu hỏi: ${scores.by_category.map((c) => `${c.label}: ${c.score}`).join('; ')}
-- Top đối thủ & thương hiệu: ${
+- Bảng đối thủ (đã lọc nguồn/directory, gộp tên gần giống): ${
     scores.competitors
-      .slice(0, 6)
-      .map((c) => `${c.name}${c.is_self ? ' (Thương hiệu)' : ''} (${c.mentions} lần nhắc, ${c.recommendations} lần khuyên dùng)`)
+      .slice(0, 8)
+      .map(
+        (c) =>
+          `${c.name}${c.is_self ? ' (Thương hiệu)' : ''}: ${c.mentions} lần nhắc, ${c.recommendations} lần khuyên dùng, tỷ lệ khuyên dùng ${c.recommendation_rate ?? 0}%, tỷ lệ xuất hiện khi bạn không được chọn ${c.win_rate ?? 0}%, vị trí TB ${c.avg_position ?? '—'}${c.is_leader ? ' [ĐỐI THỦ DẪN ĐẦU]' : ''}`
+      )
       .join('; ') || 'Chưa có'
   }
 - Thuộc tính tích cực AI ghi nhận: ${scores.positive_attributes.map((a) => `${a.text_vi ?? a.text} (${a.count})`).join(', ') || 'Chưa đủ dữ liệu'}
 - Thuộc tính hạn chế AI ghi nhận: ${scores.negative_attributes.map((a) => `${a.text_vi ?? a.text} (${a.count})`).join(', ') || 'Chưa đủ dữ liệu'}
+
+Các câu hỏi cụ thể AI không chọn thương hiệu (bằng chứng đối thủ):
+${
+  competitorEvidence.length > 0
+    ? competitorEvidence
+        .map(
+          (item, index) =>
+            `${index + 1}. Câu hỏi: "${item.question}" | AI xếp thương hiệu ở mức: ${item.brand_visibility} | Đối thủ xuất hiện: ${item.competitors
+              .map(
+                (competitor) =>
+                  `${competitor.name}${competitor.recommended ? ' (được khuyên dùng)' : ''}${
+                    competitor.position ? ` #${competitor.position}` : ''
+                  }`
+              )
+              .join(', ')}${item.evidence_quote ? ` | Trích dẫn: "${item.evidence_quote.slice(0, 220)}"` : ''}`
+        )
+        .join('\n')
+    : '- Chưa có câu hỏi nào AI bỏ qua thương hiệu; không được bịa đối thủ thay thế.'
+}
 
 Các tiêu chí kỹ thuật chưa đạt / đạt một phần:
 ${failedTechChecks
@@ -2172,9 +2252,13 @@ ${failedTechChecks
   .join('\n')}
 
 Quy tắc bắt buộc khi viết:
-- Nói trực diện, cụ thể; không dùng câu chung chung như "cần cải thiện nội dung" hoặc "tăng cường hiện diện".
-- Không trích nguyên văn tiếng Anh trong weaknesses/summary; diễn giải sang tiếng Việt, chỉ giữ tên riêng và thuật ngữ chuyên ngành (Schema, BLUF, review, booking, ERP…).
-- Mỗi điểm yếu phải nêu rõ: AI không chọn bạn vì thiếu gì; bằng chứng (số liệu hoặc check cụ thể); đối thủ nào được chọn thay thế.
+- Viết cho người không chuyên: câu ngắn, giải thích bằng ngôn ngữ thường. Không dùng mã D1–D6 trong executive_summary, top_findings, weaknesses, competitor_analysis. Nếu cần bằng chứng kỹ thuật, để ở cuối câu trong ngoặc, ví dụ "(Chi tiết kỹ thuật: phần D3 đạt 0/4 — thiếu dữ liệu đánh giá/dịch vụ)."
+- Không dùng câu chung chung như "cần cải thiện nội dung" hoặc "tăng cường hiện diện". Mỗi nhận định phải gắn với số liệu, câu hỏi hoặc trích dẫn cụ thể.
+- Không trích nguyên văn tiếng Anh trong weaknesses/summary; diễn giải sang tiếng Việt, chỉ giữ tên riêng và thuật ngữ thật cần (AI, GEO, Top 3/5/10, schema).
+- Mỗi điểm yếu chỉ 2–3 câu: (1) AI không chọn bạn vì lý do gì, diễn giải dễ hiểu; (2) đối thủ nào đang được chọn thay thế; (3) bằng chứng kỹ thuật trong ngoặc nếu có.
+- Phân biệt rõ 3 mức: "được nhắc tên" ≠ "được khuyên dùng" ≠ "được chọn thay thế". Chỉ nói một đối thủ "được chọn thay thế" khi đối thủ đó xuất hiện trong danh sách câu hỏi AI không chọn bạn.
+- Không coi Wikipedia, LinkedIn, Google, YouTube, G2, Capterra, Clutch hoặc directory là đối thủ; đó là nguồn tham chiếu. Không tự tạo đối thủ ngoài danh sách đã cung cấp.
+- Khi nhận định đối thủ, ưu tiên đối thủ có tỷ lệ khuyên dùng và tỷ lệ thắng cao nhất; nêu đúng số liệu, không suy đoán lý do ngoài bằng chứng.
 - Với khách chưa biết tên: nêu rõ AI chỉ nhắc thương hiệu trong bao nhiêu câu; các câu còn lại AI chọn đối thủ nào; lý do trực tiếp từ website.
 - Action plan phải nêu nền tảng/dữ liệu cụ thể theo loại hình; không đề xuất nền tảng nằm trong mục "KHÔNG đề xuất".
 - Với local_service/healthcare/hospitality: không đề xuất LinkedIn, Wikipedia, Author schema hoặc case study B2B.
@@ -2182,18 +2266,26 @@ Quy tắc bắt buộc khi viết:
 
 Yêu cầu đầu ra JSON:
 - executive_summary: 2-3 đoạn ngắn tổng kết tình trạng sức khỏe AI, nêu rõ sự chênh lệch giữa "khi khách đã biết tên" và "khi khách chưa biết tên", giữa "điểm kỹ thuật" và "mức độ hiển thị trên AI". Ngôn ngữ chính là tiếng Việt; chỉ giữ thuật ngữ chuyên ngành tiếng Anh khi thật cần (GEO, AI, IAB, Top 3/5/10, Schema, robots.txt). Các cụm Technical Readiness, AI Visibility, Action Plan phải viết là "Điểm kỹ thuật", "Mức độ hiển thị trên AI", "Kế hoạch hành động". Không dùng Branded/Unbranded.
-- top_findings: 3 phát hiện quan trọng nhất gắn với số liệu thật.
+- top_findings: 3 phát hiện quan trọng nhất gắn với số liệu thật, viết dễ hiểu.
 - strengths: 2-4 điểm mạnh cần giữ.
-- weaknesses: 2-4 điểm yếu cốt lõi, mỗi điểm yếu theo mẫu "AI không chọn bạn vì ...; bằng chứng ...; đối thủ ... được chọn thay thế."
+- weaknesses: 2-4 điểm yếu cốt lõi, mỗi điểm yếu 2-3 câu theo hướng dẫn ở trên; không đặt mã D1–D6 ở đầu câu.
 - action_plan: ${actionPlanTarget} đầu việc ưu tiên (category: 'technical' | 'content' | 'brand', priority: 'high' | 'medium' | 'low', effort: 'S' | 'M' | 'L'). Mỗi việc phải gắn với một phát hiện kỹ thuật hoặc chỉ số cụ thể và nêu nền tảng/dữ liệu cụ thể theo loại hình.
+- competitor_analysis: object gồm headline (1 câu dễ hiểu), leader (tên đối thủ dẫn đầu hoặc "Chưa xác định"), closest_rival (đối thủ gần nhất), why_they_win (2-4 gạch đầu dòng nêu lý do và số liệu), where_you_win (1-3 gạch đầu dòng), actions (2-3 việc cần làm để cạnh tranh tốt hơn), confidence (0..1). Nếu không đủ dữ liệu, ghi rõ "Chưa đủ dữ liệu" thay vì bịa.
 - Mode báo cáo: ${config.audit_level ?? 'medium'}. Low chỉ cần vấn đề cốt lõi; Medium đủ 10 recommendations; High chi tiết, có thứ tự thực thi và KPI.`;
 
   type RawSynthesis = Omit<ReportSynthesis, 'generated_at'>;
   let parsed: RawSynthesis | null = null;
 
-  if (hasUsableOpenCodeGoKey()) {
+  // Strong reasoning model for the final report + competitor analysis.
+  const strongReport = await callAnthropicReportJson<RawSynthesis>(
+    `${prompt}\n\nTrả về JSON object với đúng các khóa: executive_summary, top_findings, strengths, weaknesses, action_plan, competitor_analysis (headline, leader, closest_rival, why_they_win, where_you_win, actions, confidence).`,
+    8000
+  );
+  if (strongReport?.executive_summary) parsed = strongReport;
+
+  if (!parsed && hasUsableOpenCodeGoKey()) {
     const openCodeText = await callOpenCodeGoJson(
-      `${prompt}\n\nTrả về JSON object với đúng các khóa: executive_summary, top_findings, strengths, weaknesses, action_plan.`,
+      `${prompt}\n\nTrả về JSON object với đúng các khóa: executive_summary, top_findings, strengths, weaknesses, action_plan, competitor_analysis.`,
       6000
     );
     if (openCodeText) {
@@ -2250,6 +2342,27 @@ Yêu cầu đầu ra JSON:
                         ],
                       },
                     },
+                    competitor_analysis: {
+                      type: Type.OBJECT,
+                      properties: {
+                        headline: { type: Type.STRING },
+                        leader: { type: Type.STRING },
+                        closest_rival: { type: Type.STRING },
+                        why_they_win: { type: Type.ARRAY, items: { type: Type.STRING } },
+                        where_you_win: { type: Type.ARRAY, items: { type: Type.STRING } },
+                        actions: { type: Type.ARRAY, items: { type: Type.STRING } },
+                        confidence: { type: Type.NUMBER },
+                      },
+                      required: [
+                        'headline',
+                        'leader',
+                        'closest_rival',
+                        'why_they_win',
+                        'where_you_win',
+                        'actions',
+                        'confidence',
+                      ],
+                    },
                   },
                   required: [
                     'executive_summary',
@@ -2275,7 +2388,7 @@ Yêu cầu đầu ra JSON:
 
   if (!parsed) {
     const fallbackText = await callFallbackJsonProvider(
-      `${prompt}\n\nTrả về JSON object với đúng các khóa: executive_summary, top_findings, strengths, weaknesses, action_plan (mỗi item có code, title, description, category, priority, effort, rationale, evidence_ref).`
+      `${prompt}\n\nTrả về JSON object với đúng các khóa: executive_summary, top_findings, strengths, weaknesses, action_plan (mỗi item có code, title, description, category, priority, effort, rationale, evidence_ref), competitor_analysis (headline, leader, closest_rival, why_they_win, where_you_win, actions, confidence).`
     );
     if (fallbackText) {
       try {

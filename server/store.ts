@@ -25,6 +25,7 @@ import { selectRetryQuestionIds } from '../src/lib/retrySelection.ts';
 import { aiCache } from './aiCache.ts';
 import { crawlAndAuditWebsite } from './crawler.ts';
 import { sanitizeReportSynthesis } from './aiHelpers.ts';
+import { buildCompetitorEvidence } from './competitorContext.ts';
 import { getSeedAudits } from './seedData.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -67,6 +68,7 @@ class AuditStore {
                 responses: run.responses ?? [],
                 brandName: run.config.brand_name,
                 brandAliases: run.config.brand_aliases,
+                competitors: run.config.competitors,
               });
               upgraded = true;
             }
@@ -408,6 +410,7 @@ export async function recrawlTechnicalAndResynthesize(auditId: string): Promise<
       responses: run.responses,
       brandName: nextConfig.brand_name,
       brandAliases: nextConfig.brand_aliases,
+      competitors: nextConfig.competitors,
     });
   }
 
@@ -433,6 +436,7 @@ export async function recrawlTechnicalAndResynthesize(auditId: string): Promise<
       businessType:
         refreshed.config.business_type || refreshed.technical?.business_type,
       localBusiness: refreshed.technical?.local_business,
+      competitorEvidence: buildCompetitorEvidence(refreshed),
     });
   }
 
@@ -787,6 +791,7 @@ export async function executeCollectAnalyzeAndReportPipeline(
       allResponses: collectedResponses,
       brandName: latestRun.config.brand_name,
       brandAliases: latestRun.config.brand_aliases,
+      competitors: latestRun.config.competitors,
     });
 
     auditStore.update(auditId, (r) => {
@@ -809,6 +814,7 @@ export async function executeCollectAnalyzeAndReportPipeline(
       businessType:
         latestTranslated.config.business_type || latestTranslated.technical?.business_type,
       localBusiness: latestTranslated.technical?.local_business,
+      competitorEvidence: buildCompetitorEvidence(latestTranslated),
     });
 
     const hasMissingOrFailed = collectedResponses.some((r) => r.status !== 'success');
@@ -895,6 +901,7 @@ export async function executeReanalyzeOnly(auditId: string): Promise<AuditRun | 
     allResponses: updatedResponses,
     brandName: run.config.brand_name,
     brandAliases: run.config.brand_aliases,
+    competitors: run.config.competitors,
   });
 
   return auditStore.update(auditId, (r) => {
@@ -922,6 +929,7 @@ export function saveHumanQALabel(params: {
         allResponses: r.responses,
         brandName: r.config.brand_name,
         brandAliases: r.config.brand_aliases,
+        competitors: r.config.competitors,
       });
     }
   });

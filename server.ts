@@ -21,6 +21,7 @@ import {
   translateAuditContent,
 } from './server/store.ts';
 import { validatePublicUrl } from './server/urlSecurity.ts';
+import { buildCompetitorEvidence } from './server/competitorContext.ts';
 import {
   createAuthRouter,
   getSessionUser,
@@ -47,6 +48,7 @@ import {
   normalizePlatformsForLevel,
 } from './src/lib/auditLevels.ts';
 import { deriveBrandFromUrl } from './src/lib/siteIdentity.ts';
+import { computeAuditScores } from './src/lib/scoring.ts';
 import type {
   AIPlatform,
   AuditQuestion,
@@ -706,7 +708,15 @@ async function startServer() {
   app.post('/api/audits/:id/synthesize', async (req, res) => {
     const run = requireAudit(req, res);
     if (!run) return;
-    if (!run.scores) {
+    const scores = computeAuditScores({
+      technicalScore: run.technical?.total_score ?? 0,
+      questions: run.questions,
+      responses: run.responses,
+      brandName: run.config.brand_name,
+      brandAliases: run.config.brand_aliases,
+      competitors: run.config.competitors,
+    });
+    if (scores.valid_responses_count === 0 && !run.scores) {
       res.status(400).json({ error: 'Chưa có số liệu điểm để tổng hợp Action Plan.' });
       return;
     }
@@ -716,12 +726,14 @@ async function startServer() {
       );
       const synthesis = await synthesizeActionPlanWithLLM({
         config: run.config,
-        scores: run.scores,
+        scores,
         failedTechChecks: failedChecks,
         businessType: run.config.business_type || run.technical?.business_type,
         localBusiness: run.technical?.local_business,
+        competitorEvidence: buildCompetitorEvidence(run),
       });
       const updated = auditStore.update(run.id, (r) => {
+        r.scores = scores;
         r.synthesis = synthesis;
       });
       res.json({ audit: updated });

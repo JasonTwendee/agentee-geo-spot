@@ -1,4 +1,5 @@
 import { detectBrandMention } from '../src/lib/scoring.ts';
+import { buildFallbackCompetitorAnalysis } from '../src/lib/competitors.ts';
 import type {
   AIPlatform,
   AIResponseRecord,
@@ -301,12 +302,33 @@ export function sanitizeReportSynthesis(value: unknown): ReportSynthesis {
     } satisfies ReportSynthesis['action_plan'][number];
   });
 
+  const competitorRaw = asRecord(raw.competitor_analysis);
+  const competitorHeadline = coerceText(competitorRaw?.headline);
+  const competitorLeader = coerceText(competitorRaw?.leader);
+  const competitor_analysis =
+    competitorRaw && (competitorHeadline || competitorLeader)
+      ? {
+          headline: competitorHeadline || `Đối thủ ${competitorLeader || 'cùng ngành'} đang được AI chọn nhiều hơn bạn.`,
+          leader: competitorLeader || 'Chưa xác định',
+          closest_rival:
+            coerceText(competitorRaw.closest_rival) || competitorLeader || 'Chưa xác định',
+          why_they_win: coerceTextList(competitorRaw.why_they_win),
+          where_you_win: coerceTextList(competitorRaw.where_you_win),
+          actions: coerceTextList(competitorRaw.actions),
+          confidence: Math.max(
+            0,
+            Math.min(1, Number(competitorRaw.confidence ?? 0.5) || 0.5)
+          ),
+        }
+      : undefined;
+
   return {
     executive_summary: coerceText(raw.executive_summary) || coerceTextList(raw.executive_summary).join('\n'),
     top_findings: coerceTextList(raw.top_findings),
     strengths: coerceTextList(raw.strengths),
     weaknesses: coerceTextList(raw.weaknesses),
     action_plan,
+    competitor_analysis,
     generated_at: coerceText(raw.generated_at) || new Date().toISOString(),
   };
 }
@@ -395,6 +417,7 @@ export function buildDeterministicFallbackSynthesis(params: {
       rationale: `Tiêu chí ${check.dimension} đang ở trạng thái ${check.result} (${check.score}/${check.max_score}).`,
       evidence_ref: check.evidence_url || config.website_url,
     })),
+    competitor_analysis: buildFallbackCompetitorAnalysis(scores),
     generated_at: new Date().toISOString(),
   };
 }

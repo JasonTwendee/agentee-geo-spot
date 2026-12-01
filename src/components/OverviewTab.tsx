@@ -15,6 +15,7 @@ import {
 import { PLATFORM_LABELS } from '../lib/scoring';
 import { friendlyCopy, technicalDimensionLabel } from '../lib/copy';
 import { getReportDepthForConfig } from '../lib/reportDepth';
+import { CompetitorAnalysisCard } from './CompetitorAnalysisCard';
 import { IabPanel } from './IabPanel';
 import { LocalBusinessCard } from './LocalBusinessCard';
 import { StrengthsWeaknesses } from './StrengthsWeaknesses';
@@ -630,6 +631,13 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
           </div>
         )}
       </section>
+
+      {scores && (
+        <CompetitorAnalysisCard
+          scores={scores}
+          analysis={synthesis?.competitor_analysis}
+        />
+      )}
 
       {/* Telemetry */}
       {scores && depth.showTechnicalSection && scores.telemetry.length > 0 && (

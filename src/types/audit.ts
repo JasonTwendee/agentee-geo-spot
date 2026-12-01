@@ -1,3 +1,5 @@
+import type { CompetitorAnalysis } from './competitor';
+
 export type AuditStatus =
   | 'created'
   | 'crawling'
@@ -211,6 +213,12 @@ export interface CompetitorSummary {
   recommendations: number;
   avg_position: number | null;
   share_of_mentions: number;
+  /** Tỷ lệ câu trả lời AI chủ động khuyên dùng đối thủ này. */
+  recommendation_rate?: number;
+  /** Tỷ lệ câu trả lời AI chọn đối thủ này khi không chọn thương hiệu. */
+  win_rate?: number;
+  /** Đối thủ dẫn đầu theo số lần được khuyên dùng. */
+  is_leader?: boolean;
 }
 
 export interface PlatformTelemetry {
@@ -275,6 +283,7 @@ export interface ReportSynthesis {
   strengths: string[];
   weaknesses: string[];
   action_plan: ActionPlanItem[];
+  competitor_analysis?: CompetitorAnalysis;
   generated_at: string;
 }
 

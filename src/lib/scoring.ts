@@ -11,6 +11,7 @@ import type {
   ScopeScore,
   VisibilityLevel,
 } from '../types/audit';
+import { canonicalCompetitor, isLikelyCompetitor } from './competitors.ts';
 
 export const VISIBILITY_LEVEL_POINTS: Record<VisibilityLevel, number> = {
   recommended: 100,
@@ -166,6 +167,7 @@ export function computeAuditScores(params: {
   allResponses?: AIResponseRecord[];
   brandName: string;
   brandAliases?: string[];
+  competitors?: string[];
 }): AuditScores {
   const {
     technicalScore,
@@ -174,6 +176,7 @@ export function computeAuditScores(params: {
     allResponses = responses,
     brandName,
     brandAliases = [],
+    competitors: knownCompetitors = [],
   } = params;
   const telemetryResponses = allResponses;
   const questionMap = new Map(questions.map((q) => [q.id, q]));
@@ -364,6 +367,7 @@ export function computeAuditScores(params: {
       isSelf: boolean;
       mentions: number;
       recommendations: number;
+      wins: number;
       positions: number[];
     }
   >();
@@ -377,6 +381,8 @@ export function computeAuditScores(params: {
   for (const e of scoredEntries) {
     let matchedSelfInProviders = false;
     const seenInResponse = new Set<string>();
+    const brandPreferred =
+      e.effective.visibility_level === 'recommended' || e.effective.is_top3;
     for (const prov of e.effective.providers_listed) {
       if (isSelfProviderName(prov.name, brandName, brandAliases)) {
         if (!matchedSelfInProviders) {
@@ -388,18 +394,24 @@ export function computeAuditScores(params: {
         continue;
       }
 
-      const norm = normalizeProviderName(prov.name);
+      if (!isLikelyCompetitor(prov.name, brandName, brandAliases, knownCompetitors)) {
+        continue;
+      }
+      const canonical = canonicalCompetitor(prov.name, knownCompetitors);
+      const norm = canonical.key;
       if (!norm || seenInResponse.has(norm)) continue;
       seenInResponse.add(norm);
       const existing = compMap.get(norm) ?? {
-        displayName: prov.name.trim(),
+        displayName: canonical.displayName,
         isSelf: false,
         mentions: 0,
         recommendations: 0,
+        wins: 0,
         positions: [],
       };
       existing.mentions += 1;
       if (prov.recommended) existing.recommendations += 1;
+      if (!brandPreferred) existing.wins += 1;
       if (typeof prov.position === 'number' && prov.position > 0) {
         existing.positions.push(prov.position);
       }
@@ -432,6 +444,10 @@ export function computeAuditScores(params: {
         ? Math.round((selfPositions.reduce((a, b) => a + b, 0) / selfPositions.length) * 10) / 10
         : null,
     share_of_mentions: n > 0 ? Math.round((selfMentions / n) * 1000) / 10 : 0,
+    recommendation_rate:
+      n > 0 ? Math.round((selfRecommendations / n) * 1000) / 10 : 0,
+    win_rate: 0,
+    is_leader: false,
   };
 
   const competitorRows: CompetitorSummary[] = Array.from(compMap.entries())
@@ -448,9 +464,20 @@ export function computeAuditScores(params: {
             ) / 10
           : null,
       share_of_mentions: n > 0 ? Math.round((data.mentions / n) * 1000) / 10 : 0,
+      recommendation_rate:
+        n > 0 ? Math.round((data.recommendations / n) * 1000) / 10 : 0,
+      win_rate: n > 0 ? Math.round((data.wins / n) * 1000) / 10 : 0,
+      is_leader: false,
     }))
     .sort((a, b) => b.mentions - a.mentions || b.recommendations - a.recommendations)
     .slice(0, 11);
+
+  const leaderKey = [...competitorRows].sort(
+    (a, b) => b.recommendations - a.recommendations || b.mentions - a.mentions
+  )[0]?.normalized_key;
+  for (const row of competitorRows) {
+    row.is_leader = Boolean(leaderKey) && row.normalized_key === leaderKey;
+  }
 
   const competitors: CompetitorSummary[] = [selfEntry, ...competitorRows].sort(
     (a, b) =>

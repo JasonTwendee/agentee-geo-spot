@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, FileDown, Loader2, Printer } from 'lucide-react';
 import { BrandMark } from './BrandMark';
+import { CompetitorAnalysisCard } from './CompetitorAnalysisCard';
 import { IabPanel } from './IabPanel';
 import { LocalBusinessCard } from './LocalBusinessCard';
 import { StrengthsWeaknesses } from './StrengthsWeaknesses';
@@ -797,6 +798,11 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               </div>
             </div>
             )}
+            <CompetitorAnalysisCard
+              scores={scores}
+              analysis={synthesis?.competitor_analysis}
+              variant="report"
+            />
           </section>
         )}
 
