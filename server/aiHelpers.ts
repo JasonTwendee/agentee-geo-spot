@@ -490,7 +490,7 @@ export function buildDeterministicFallbackBlueprint(params: {
         id: 'exec-ai-scorecard',
         title: '1. Bảng điểm tổng GEO & Hiệu suất từng hệ thống AI',
         description: `So sánh điểm số trực tiếp trên ${platforms.length || 4} mô hình (ChatGPT, Gemini, Claude, DeepSeek) kèm tỷ lệ nhắc tới, gợi ý, Top 3/5/10 và tỷ lệ bị đối thủ lấn át.`,
-        key_metrics: ['GEO Total /100', 'Điểm từng AI (/100)', 'Được nhắc tới %', 'Bị lấn át %'],
+        key_metrics: ['Điểm GEO /100', 'Điểm từng AI (/100)', 'Được nhắc tới %', 'AI chọn đối thủ %'],
       },
       {
         id: 'top-funnel-visibility',
@@ -503,7 +503,7 @@ export function buildDeterministicFallbackBlueprint(params: {
         id: 'competitor-matrix',
         title: '3. Ma trận Thương hiệu vs Đối thủ',
         description: `Định lượng vị trí trung bình (#rank), số lần xuất hiện và tỷ lệ gợi ý giữa ${brandName} và ${compLabel}.`,
-        key_metrics: ['Lượt nhắc tới', 'Lần gợi ý', 'Vị trí TB (#)', 'Share of Mentions'],
+        key_metrics: ['Lượt nhắc tới', 'Lượt gợi ý', 'Vị trí TB (#)', 'Tỷ lệ xuất hiện'],
       },
       {
         id: 'technical-readiness',

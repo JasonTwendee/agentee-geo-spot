@@ -202,7 +202,7 @@ export function iabMeasurementGrade(audit: IabAuditInput): IabMeasurementGrade {
 
   const reasons: string[] = [];
   if (uniqueQueries < 50) {
-    reasons.push(`${uniqueQueries} câu hỏi < 50: IAB xếp mức khám phá (exploratory), chưa đạt định hướng (directional).`);
+    reasons.push(`${uniqueQueries} câu hỏi < 50: IAB xếp mức khám phá, chưa đạt mức định hướng.`);
   }
   if (repeats < 2 && !selectiveRetry) {
     reasons.push('Chưa lặp đủ 2 lần/câu hỏi để đo dao động giữa các lần chạy.');
@@ -219,7 +219,7 @@ export function iabMeasurementGrade(audit: IabAuditInput): IabMeasurementGrade {
     reasons.push('Chỉ có 1 nền tảng AI; IAB gợi ý báo cáo riêng và cân nhắc trọng số nền tảng.');
   }
   reasons.push(
-    'Chưa đạt mức đủ quyết định (decision-grade): cần đo hàng tuần, đa nền tảng, kiểm chứng ngoài và theo dõi model drift.'
+    'Chưa đạt mức đủ tin cậy để ra quyết định: cần đo hàng tuần, đa nền tảng, kiểm chứng ngoài và theo dõi thay đổi của mô hình.'
   );
 
   return { level, uniqueQueries, repeats, intents, platforms, selectiveRetry, reasons };

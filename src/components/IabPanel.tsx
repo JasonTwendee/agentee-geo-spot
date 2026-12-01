@@ -83,6 +83,51 @@ function OverviewCard({
   );
 }
 
+function ReportCard({
+  icon,
+  title,
+  children,
+  tone,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  children: React.ReactNode;
+  tone: string;
+}) {
+  return (
+    <div className={`rounded border p-3 ${tone}`}>
+      <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.08em] text-slate-700">
+        {icon}
+        {title}
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-2">{children}</div>
+    </div>
+  );
+}
+
+function ReportMetric({
+  label,
+  value,
+  danger = false,
+}: {
+  label: string;
+  value: string;
+  danger?: boolean;
+}) {
+  return (
+    <div>
+      <div className="text-[8px] uppercase tracking-[0.04em] text-slate-500">{label}</div>
+      <div
+        className={`mt-0.5 font-mono text-[12px] font-semibold ${
+          danger ? 'text-[#b42318]' : 'text-slate-900'
+        }`}
+      >
+        {value}
+      </div>
+    </div>
+  );
+}
+
 export function IabPanel({ audit, brand, variant = 'overview' }: IabPanelProps) {
   const metrics = buildIabMetrics(audit, brand);
   if (!metrics) return null;
@@ -166,45 +211,6 @@ export function IabPanel({ audit, brand, variant = 'overview' }: IabPanelProps) 
     );
   }
 
-  const disclosureRows: Array<{
-    layer: string;
-    rows: Array<[string, string, string, boolean?]>;
-  }> = [
-    {
-      layer: 'Hiện diện (Presence)',
-      rows: [
-        ['Tỷ lệ được nhắc tới (Mention Rate)', fmt(presence.mentionRate), 'Tỷ lệ câu trả lời có nhắc tới thương hiệu', presence.mentionRate < 50],
-        ['Tỷ lệ trích dẫn website (Website Citation)', fmt(presence.citationRate), 'Tỷ lệ câu trả lời dẫn link website chính thức; IAB Citation đầy đủ còn gồm nêu tên nguồn', presence.citationRate < 30],
-        ['Thị phần nhắc (Share of Voice)', fmt(presence.shareOfVoice), 'Tỷ lệ nhắc thương hiệu trên tổng nhắc mọi thương hiệu', presence.shareOfVoice < 30],
-        ['Đà thay đổi (Momentum)', signed(presence.momentum), 'Thay đổi so với lần audit trước', presence.momentum !== null && presence.momentum < 0],
-      ],
-    },
-    {
-      layer: 'Nổi bật (Prominence)',
-      rows: [
-        ['Vị trí trung bình', prominence.avgPosition !== null ? `#${prominence.avgPosition.toFixed(1)}` : '—', 'Vị trí trung bình trong câu trả lời', prominence.avgPosition !== null && prominence.avgPosition > 5],
-        ['Top 3 / Top 5 / Top 10', `${fmt(prominence.top3Rate)} / ${fmt(prominence.top5Rate)} / ${fmt(prominence.top10Rate)}`, 'Tỷ lệ nằm trong nhóm gợi ý đầu', prominence.top3Rate < 30],
-      ],
-    },
-    {
-      layer: 'Mô tả (Portrayal)',
-      rows: [
-        ['Sắc thái (Sentiment)', fmt(portrayal.sentimentScore, '/100'), `Tích cực ${portrayal.positive} · trung tính ${portrayal.neutral} · tiêu cực ${portrayal.negative} · mixed ${portrayal.mixed}`, portrayal.sentimentScore < 40],
-        ['Tỷ lệ tín hiệu tiêu cực', fmt(portrayal.negativeRate), 'Tỷ lệ câu trả lời có ít nhất một tín hiệu tiêu cực', portrayal.negativeRate > 50],
-        ['Tỷ lệ ảo giác (Hallucination)', 'Chưa đo', 'Cần QA thủ công; không gộp chung với factual inaccuracy'],
-        ['Tỷ lệ sai thông tin (Factual Inaccuracy)', 'Chưa đo', 'Cần đối chiếu với dữ liệu chuẩn do thương hiệu cung cấp'],
-      ],
-    },
-    {
-      layer: 'Thuyết phục (Persuasion)',
-      rows: [
-        ['Mức độ gợi ý (Recommendation Strength)', fmt(persuasion.recommendationStrength, '/100'), 'Điểm theo mức độ AI chủ động đề xuất', persuasion.recommendationStrength < 40],
-        ['Tỷ lệ được gợi ý (Recommended Rate)', fmt(persuasion.recommendedRate), 'Tỷ lệ câu trả lời AI chủ động gợi ý', persuasion.recommendedRate < 30],
-        ['Post-Citation CTR', 'Chưa đo', 'Cần dữ liệu click từ analytics/website'],
-      ],
-    },
-  ];
-
   return (
     <section className="space-y-4">
       <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
@@ -215,45 +221,119 @@ export function IabPanel({ audit, brand, variant = 'overview' }: IabPanelProps) 
         <GradePill level={grade.level} />
         <span className="text-[11px] text-slate-600">
           {grade.uniqueQueries} câu hỏi · {grade.repeats} lần lặp
-          {grade.selectiveRetry ? ` + retry ${grade.selectiveRetry.questions} câu ×${grade.selectiveRetry.runs}` : ''} ·{' '}
+          {grade.selectiveRetry
+            ? ` + lặp thêm ${grade.selectiveRetry.questions} câu ×${grade.selectiveRetry.runs}`
+            : ''}{' '}
+          ·{' '}
           {grade.intents} nhóm nhu cầu · {grade.platforms} nền tảng
         </span>
       </div>
 
       <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-900">
-        <strong>Mức đo:</strong> {grade.level === 'Directional' ? 'Directional (định hướng)' : 'Exploratory (khám phá)'}. {grade.reasons.join(' ')}
+        <strong>Mức đo:</strong> {grade.level === 'Directional' ? 'Định hướng' : 'Khám phá'}.{' '}
+        {grade.reasons.join(' ')}
       </div>
 
-      <table className="w-full border-collapse text-left text-[11px]">
-        <thead>
-          <tr className="border-b border-slate-200 text-[10px] uppercase tracking-[0.08em] text-slate-500">
-            <th className="px-2 py-1.5">Lớp</th>
-            <th className="px-2 py-1.5">Chỉ số</th>
-            <th className="px-2 py-1.5 text-right">Giá trị</th>
-            <th className="px-2 py-1.5">Ghi chú</th>
-          </tr>
-        </thead>
-        <tbody>
-          {disclosureRows.map((group) =>
-            group.rows.map(([metric, value, note, danger], index) => (
-              <tr key={`${group.layer}-${metric}`} className="border-b border-slate-100 last:border-b-0">
-                <td className="px-2 py-1.5 align-top font-semibold text-slate-700">
-                  {index === 0 ? group.layer : ''}
-                </td>
-                <td className="px-2 py-1.5 align-top text-slate-800">{metric}</td>
-                <td
-                  className={`px-2 py-1.5 align-top text-right font-mono font-semibold ${
-                    danger ? 'text-[#b42318]' : 'text-slate-900'
-                  }`}
-                >
-                  {value}
-                </td>
-                <td className="px-2 py-1.5 align-top text-slate-600">{note}</td>
-              </tr>
-            ))
-          )}
-        </tbody>
-      </table>
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <ReportCard
+          icon={<Users className="h-3 w-3" />}
+          title="Hiện diện"
+          tone="border-slate-200 bg-slate-50/70"
+        >
+          <ReportMetric
+            label="Được nhắc tới"
+            value={fmt(presence.mentionRate)}
+            danger={presence.mentionRate < 50}
+          />
+          <ReportMetric
+            label="Trích dẫn website"
+            value={fmt(presence.citationRate)}
+            danger={presence.citationRate < 30}
+          />
+          <ReportMetric
+            label="Thị phần nhắc"
+            value={fmt(presence.shareOfVoice)}
+            danger={presence.shareOfVoice < 30}
+          />
+          <ReportMetric
+            label="Đà thay đổi"
+            value={signed(presence.momentum)}
+            danger={presence.momentum !== null && presence.momentum < 0}
+          />
+        </ReportCard>
+
+        <ReportCard
+          icon={<TrendingUp className="h-3 w-3" />}
+          title="Nổi bật"
+          tone="border-slate-200 bg-slate-50/70"
+        >
+          <ReportMetric
+            label="Vị trí TB"
+            value={prominence.avgPosition !== null ? `#${prominence.avgPosition.toFixed(1)}` : '—'}
+            danger={prominence.avgPosition !== null && prominence.avgPosition > 5}
+          />
+          <ReportMetric
+            label="Top 3"
+            value={fmt(prominence.top3Rate)}
+            danger={prominence.top3Rate < 30}
+          />
+          <ReportMetric
+            label="Top 5"
+            value={fmt(prominence.top5Rate)}
+            danger={prominence.top5Rate < 40}
+          />
+          <ReportMetric
+            label="Top 10"
+            value={fmt(prominence.top10Rate)}
+            danger={prominence.top10Rate < 50}
+          />
+        </ReportCard>
+
+        <ReportCard
+          icon={<Gauge className="h-3 w-3" />}
+          title="Mô tả"
+          tone="border-slate-200 bg-slate-50/70"
+        >
+          <ReportMetric
+            label="Sắc thái"
+            value={fmt(portrayal.sentimentScore, '/100')}
+            danger={portrayal.sentimentScore < 40}
+          />
+          <ReportMetric
+            label="Tín hiệu tiêu cực"
+            value={fmt(portrayal.negativeRate)}
+            danger={portrayal.negativeRate > 50}
+          />
+          <ReportMetric
+            label="Tích cực / tiêu cực"
+            value={`${portrayal.positive} / ${portrayal.negative}`}
+            danger={portrayal.negative > portrayal.positive}
+          />
+          <ReportMetric label="Rủi ro nêu sai" value="Chưa đo" />
+        </ReportCard>
+
+        <ReportCard
+          icon={<AlertTriangle className="h-3 w-3" />}
+          title="Thuyết phục"
+          tone="border-slate-200 bg-slate-50/70"
+        >
+          <ReportMetric
+            label="Mức độ gợi ý"
+            value={fmt(persuasion.recommendationStrength, '/100')}
+            danger={persuasion.recommendationStrength < 40}
+          />
+          <ReportMetric
+            label="Được gợi ý"
+            value={fmt(persuasion.recommendedRate)}
+            danger={persuasion.recommendedRate < 30}
+          />
+          <ReportMetric label="Click sau trích dẫn" value="Chưa đo" />
+          <ReportMetric
+            label="Mẫu"
+            value={`${metrics.mentionedResponses}/${metrics.sampleResponses}`}
+          />
+        </ReportCard>
+      </div>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <div className="rounded border border-slate-200 bg-slate-50/60 p-3 text-[10px] leading-relaxed text-slate-700 print-avoid-break">
@@ -262,19 +342,21 @@ export function IabPanel({ audit, brand, variant = 'overview' }: IabPanelProps) 
             Phương pháp & nguồn dữ liệu
           </div>
           <p>
-            Mô phỏng truy vấn chủ động (active query simulation): gửi bộ câu hỏi tới nền tảng AI có web search, lưu nguyên văn,
-            nguồn trích dẫn và thời điểm đo. Bộ câu hỏi phủ {grade.intents}/5 nhóm nhu cầu;
+            Mô phỏng truy vấn chủ động: gửi bộ câu hỏi tới nền tảng AI có tìm kiếm web, lưu nguyên
+            văn, nguồn trích dẫn và thời điểm đo. Bộ câu hỏi phủ {grade.intents}/5 nhóm nhu cầu;
             mỗi câu lặp {grade.repeats} lần
-            {grade.selectiveRetry ? `, riêng ${grade.selectiveRetry.questions} câu trọng yếu lặp thêm ${grade.selectiveRetry.runs} lần` : ''}.
-            Báo cáo tách theo từng nền tảng.
+            {grade.selectiveRetry
+              ? `, riêng ${grade.selectiveRetry.questions} câu trọng yếu lặp thêm ${grade.selectiveRetry.runs} lần`
+              : ''}
+            . Báo cáo tách theo từng nền tảng.
           </p>
           <p className="mt-1">
             Nền tảng: {audit.config.platforms.join(', ') || '—'} · Thị trường: {marketLabel(audit.config.market)} ·
             Mẫu hợp lệ: {metrics.sampleResponses} câu trả lời.
           </p>
           <p className="mt-1">
-            Sentiment và Recommendation Strength là heuristic từ attributes/visibility level; cần QA
-            để phân biệt đề xuất có điều kiện và đề xuất tuyệt đối.
+            Sắc thái và mức độ gợi ý được suy ra từ thuộc tính AI nêu và mức hiển thị; cần kiểm tra
+            thủ công để phân biệt gợi ý có điều kiện và gợi ý dứt khoát.
           </p>
         </div>
         <div className="rounded border border-red-200 bg-red-50 p-3 text-[10px] leading-relaxed text-red-900 print-avoid-break">
@@ -283,8 +365,9 @@ export function IabPanel({ audit, brand, variant = 'overview' }: IabPanelProps) 
             Giới hạn đo lường
           </div>
           <p>
-            Kết quả có tính xác suất, kèm khoảng ±CI. Chưa đo Hallucination Rate, Factual Inaccuracy Rate
-            và Post-Citation CTR; cần QA thủ công và analytics để đạt decision-grade.
+            Kết quả có tính xác suất, kèm khoảng sai số ±CI. Chưa đo tỷ lệ ảo giác, tỷ lệ sai thông
+            tin và tỷ lệ click sau trích dẫn; cần kiểm tra thủ công và dữ liệu analytics để đủ độ
+            tin cậy khi ra quyết định.
           </p>
         </div>
       </div>

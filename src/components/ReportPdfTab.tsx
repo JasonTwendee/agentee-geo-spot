@@ -398,7 +398,9 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
             <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-slate-700">
               {depth.showIab
                 ? `IAB ${iabGrade.level === 'Directional' ? 'Định hướng' : 'Khám phá'} · ${iabGrade.uniqueQueries} câu hỏi · ${iabGrade.repeats} lần lặp${
-                    iabGrade.selectiveRetry ? ` + retry ${iabGrade.selectiveRetry.questions} câu` : ''
+                    iabGrade.selectiveRetry
+                      ? ` + lặp thêm ${iabGrade.selectiveRetry.questions} câu`
+                      : ''
                   }`
                 : `${depth.label} · ${iabGrade.uniqueQueries} câu hỏi · ${iabGrade.repeats} lần lặp`}
             </span>
@@ -579,7 +581,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
           <section className="space-y-3">
             <div className="space-y-3" data-pdf-keep>
               <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
-                2. Điểm kỹ thuật GEO ({technical.total_score.toFixed(1)}/100)
+                2. Điểm kỹ thuật AI ({technical.total_score.toFixed(1)}/100)
               </h2>
               <svg
               viewBox="0 0 640 176"
