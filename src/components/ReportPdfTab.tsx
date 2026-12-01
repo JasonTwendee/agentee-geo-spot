@@ -854,7 +854,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
             </table>
 
             {depth.showCompetitorAttributes && (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-[11px]">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-[11px]" data-pdf-keep>
               <div className="rounded border border-slate-200 p-3">
                 <div className="font-semibold text-emerald-700">Thuộc tính AI ghi nhận tích cực</div>
                 <div className="mt-1 text-slate-700">
