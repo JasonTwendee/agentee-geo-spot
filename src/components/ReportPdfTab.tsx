@@ -804,6 +804,12 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
             <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
               {competitorNumber}. So sánh Thương hiệu & Đối thủ
             </h2>
+            <CompetitorAnalysisCard
+              scores={scores}
+              analysis={synthesis?.competitor_analysis}
+              variant="report"
+              compact={audit.config.audit_level === 'low'}
+            />
             <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
@@ -867,12 +873,6 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               </div>
             </div>
             )}
-            <CompetitorAnalysisCard
-              scores={scores}
-              analysis={synthesis?.competitor_analysis}
-              variant="report"
-              compact={audit.config.audit_level === 'low'}
-            />
           </section>
         )}
 
