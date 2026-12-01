@@ -176,6 +176,53 @@ https://agentee-geo-spot.tailec308e.ts.net:8443/realms/geospot
 - Nginx basic auth đã được comment; app tự bảo vệ bằng OIDC session. Giữ block basic auth cũ để rollback khẩn cấp.
 - Chi tiết cài đặt: `deploy/keycloak/README.md`.
 
+### 3.7. Custom domain + Let's Encrypt
+
+Ví dụ domain `geospot.agentee.digital` (A record trỏ về IP public của VM):
+
+1. Mở GCP firewall `tcp:80` và `tcp:443`.
+2. Trỏ DNS `A geospot.agentee.digital -> <VM_PUBLIC_IP>`.
+3. Đổi `.env`:
+
+```env
+HTTP_PORT=80
+HTTPS_PORT=443
+APP_URL=https://geospot.agentee.digital
+OIDC_REDIRECT_URI=https://geospot.agentee.digital/auth/callback
+COOKIE_SECURE=true
+```
+
+4. Tắt Funnel 443 cũ (Keycloak vẫn giữ Funnel 8443):
+
+```bash
+sudo systemctl disable --now geospot-tailscale-funnel.service
+sudo tailscale funnel --https=443 off
+```
+
+5. Nginx dùng config `deploy/nginx/geospot.conf` với HTTP→HTTPS redirect và
+   `ssl_certificate` tại `/etc/nginx/certs/fullchain.pem` +
+   `/etc/nginx/certs/privkey.pem`.
+
+6. Cấp cert:
+
+```bash
+sudo apt-get install -y certbot
+sudo certbot certonly --webroot -w /opt/geospot/deploy/acme \
+  -d geospot.agentee.digital --email superadmin@agentee.vn \
+  --agree-tos --non-interactive
+sudo cp /etc/letsencrypt/live/geospot.agentee.digital/fullchain.pem /opt/geospot/deploy/certs/
+sudo cp /etc/letsencrypt/live/geospot.agentee.digital/privkey.pem /opt/geospot/deploy/certs/
+```
+
+7. Renewal hook `/etc/letsencrypt/renewal-hooks/deploy/geospot.sh` copy cert mới
+   vào `deploy/certs/` và reload Nginx. `certbot.timer` tự chạy 2 lần/ngày.
+8. Thêm `https://geospot.agentee.digital/auth/callback` vào Keycloak client
+   `geospot-web`, cùng web origin và post-logout redirect.
+
+Hiện app dùng domain `geospot.agentee.digital`; trang đăng nhập Keycloak vẫn ở
+`https://agentee-geo-spot.tailec308e.ts.net:8443`. Muốn login cũng dưới domain
+riêng, trỏ thêm `auth.geospot.agentee.digital` và cấu hình Nginx/Keycloak tương ứng.
+
 ## 4. Cài đặt trên VM
 
 ```bash
