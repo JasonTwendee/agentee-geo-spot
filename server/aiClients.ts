@@ -2313,6 +2313,7 @@ Quy tắc bắt buộc khi viết:
 - Không trích nguyên văn tiếng Anh trong weaknesses/summary; diễn giải sang tiếng Việt, chỉ giữ tên riêng và thuật ngữ thật cần (AI, GEO, Top 3/5/10, schema).
 - Mỗi điểm yếu chỉ 2–3 câu: (1) AI không chọn bạn vì lý do gì, diễn giải dễ hiểu; (2) đối thủ nào đang được chọn thay thế; (3) bằng chứng kỹ thuật trong ngoặc nếu có.
 - Phân biệt rõ 3 mức: "được nhắc tên" ≠ "được khuyên dùng" ≠ "được chọn thay thế". Chỉ nói một đối thủ "được chọn thay thế" khi đối thủ đó xuất hiện trong danh sách câu hỏi AI không chọn bạn.
+- Nếu tỷ lệ được nhắc cao (khoảng 70% trở lên) nhưng tỷ lệ khuyên dùng hoặc Top 3 thấp, KHÔNG được viết "AI không biết đến bạn" hoặc "thiếu hiện diện". Phải nói rõ: "AI biết bạn nhưng chưa chọn bạn" và giải thích thiếu bằng chứng/lý do để AI ưu tiên bạn.
 - Không coi Wikipedia, LinkedIn, Google, YouTube, G2, Capterra, Clutch hoặc directory là đối thủ; đó là nguồn tham chiếu. Không tự tạo đối thủ ngoài danh sách đã cung cấp.
 - Khi nhận định đối thủ, ưu tiên đối thủ có tỷ lệ khuyên dùng và tỷ lệ xuất hiện thay thế cao nhất; nêu đúng số liệu, không suy đoán lý do ngoài bằng chứng.
 - Chỉ số "tỷ lệ xuất hiện khi bạn không được chọn" chỉ áp dụng cho đối thủ. Không dùng chỉ số này cho thương hiệu của bạn và không suy ra "luôn được chọn" chỉ vì chỉ số đó bằng 0.
