@@ -506,23 +506,23 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                     </div>
                     <div className="mt-3 grid grid-cols-4 gap-1 border-t border-slate-200 pt-2 text-center">
                       <div>
-                        <div className="text-[8px] uppercase tracking-[0.06em] text-slate-500">
-                          Được nhắc tới
+                        <div className="text-[8px] uppercase tracking-[0.04em] text-slate-500">
+                          Nhắc tới
                         </div>
                         <div className="mt-0.5 font-mono text-[11px] font-semibold text-slate-900">
                           {(p.mentioned_rate ?? 0).toFixed(0)}%
                         </div>
                       </div>
                       <div>
-                        <div className="text-[8px] uppercase tracking-[0.06em] text-slate-500">
-                          Được gợi ý
+                        <div className="text-[8px] uppercase tracking-[0.04em] text-slate-500">
+                          Gợi ý
                         </div>
                         <div className="mt-0.5 font-mono text-[11px] font-semibold text-slate-900">
                           {(p.recommended_rate ?? 0).toFixed(0)}%
                         </div>
                       </div>
                       <div>
-                        <div className="text-[8px] uppercase tracking-[0.06em] text-slate-500">
+                        <div className="text-[8px] uppercase tracking-[0.04em] text-slate-500">
                           Top 3
                         </div>
                         <div className="mt-0.5 font-mono text-[11px] font-semibold text-slate-900">
@@ -530,7 +530,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                         </div>
                       </div>
                       <div>
-                        <div className="text-[8px] uppercase tracking-[0.06em] text-slate-500">
+                        <div className="text-[8px] uppercase tracking-[0.04em] text-slate-500">
                           Đối thủ
                         </div>
                         <div className="mt-0.5 font-mono text-[11px] font-semibold text-slate-900">
@@ -686,7 +686,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               <strong className="text-blue-700">{scores.unbranded_score?.toFixed(1) ?? '—'}</strong>
             </p>
 
-            <div className="grid grid-cols-1 gap-x-6 sm:grid-flow-col sm:grid-cols-2 sm:grid-rows-4">
+            <div className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
               {funnelRows.map((item) => (
                 <div
                   key={item.label}
