@@ -550,6 +550,8 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
             </div>
           )}
 
+          <LocalBusinessCard profile={technical?.local_business} report />
+
           {synthesis && (
             <div className="space-y-3">
               <div className="space-y-3" data-pdf-keep>
@@ -561,7 +563,6 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                 />
               </div>
               <UnbrandedDiagnosis audit={audit} report />
-              <LocalBusinessCard profile={technical?.local_business} report />
             </div>
           )}
 
