@@ -138,9 +138,10 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function messagePage(title: string, message: string): string {
+function messagePage(title: string, message: string, refreshSeconds?: number): string {
   return `<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+${refreshSeconds ? `<meta http-equiv="refresh" content="${refreshSeconds}">` : ''}
 <title>${escapeHtml(title)} — GEOSpot</title>
 <style>
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f4ef;color:#17211f;font-family:ui-sans-serif,system-ui,sans-serif}
@@ -253,12 +254,19 @@ export function createAuthRouter() {
       });
       res.redirect(url.href);
     } catch (err) {
+      const raw = err instanceof Error ? err.message : 'Không khởi tạo được OIDC login.';
+      // On VM boot the app can be ready before Keycloak. Auto-retry instead of
+      // showing a technical "fetch failed" wall to the customer.
+      const starting = /fetch failed|ECONNREFUSED|ENOTFOUND|timed out|timeout/i.test(raw);
       res
         .status(503)
         .send(
           messagePage(
-            'Chưa cấu hình đăng nhập',
-            err instanceof Error ? err.message : 'Không khởi tạo được OIDC login.'
+            starting ? 'Hệ thống đang khởi động' : 'Chưa cấu hình đăng nhập',
+            starting
+              ? 'Trang đăng nhập đang khởi động cùng Keycloak. Trang sẽ tự thử lại sau 5 giây…'
+              : raw,
+            starting ? 5 : undefined
           )
         );
     }
