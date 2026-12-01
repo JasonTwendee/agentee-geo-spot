@@ -199,7 +199,7 @@ export function NewAuditModal({
 
             <div className="mt-8 space-y-3">
               {[
-                { icon: ShieldCheck, text: 'Crawl & chấm Technical Readiness D1–D6' },
+                { icon: ShieldCheck, text: 'Đọc website & chấm điểm kỹ thuật D1–D6' },
                 { icon: Bot, text: 'Đo câu trả lời thật trên Claude / Gemini / ChatGPT' },
                 { icon: FileText, text: 'Kế hoạch hành động ưu tiên + báo cáo PDF' },
               ].map((item) => (
@@ -401,7 +401,7 @@ export function NewAuditModal({
                 <ol className="mt-3 grid grid-cols-1 gap-2 text-[11px] leading-relaxed text-slate-ink sm:grid-cols-2">
                   {[
                     'Nhập URL website',
-                    'Crawl & chấm Technical Readiness',
+                    'Đọc website & chấm điểm kỹ thuật',
                     'Hỏi AI & thu thập câu trả lời',
                     'Chấm điểm & phân tích',
                     'Kế hoạch hành động & báo cáo',

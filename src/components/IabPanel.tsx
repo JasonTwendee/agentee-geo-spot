@@ -111,7 +111,7 @@ export function IabPanel({ audit, brand, variant = 'overview' }: IabPanelProps) 
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <OverviewCard icon={<Users className="h-3.5 w-3.5" />} title="Hiện diện (Presence)" tone="bg-teal-light/45">
-            <Metric label="Được nhắc" value={fmt(presence.mentionRate)} danger={presence.mentionRate < 50} />
+            <Metric label="Được nhắc tới" value={fmt(presence.mentionRate)} danger={presence.mentionRate < 50} />
             <Metric label="Trích dẫn website" value={fmt(presence.citationRate)} danger={presence.citationRate < 30} />
             <Metric label="Thị phần nhắc" value={fmt(presence.shareOfVoice)} danger={presence.shareOfVoice < 30} />
             <Metric
@@ -152,7 +152,7 @@ export function IabPanel({ audit, brand, variant = 'overview' }: IabPanelProps) 
             />
             <Metric label="Được gợi ý" value={fmt(persuasion.recommendedRate)} danger={persuasion.recommendedRate < 30} />
             <Metric label="Post-Citation CTR" value="Chưa đo" note="cần analytics" />
-            <Metric label="Mẫu" value={`${metrics.mentionedResponses}/${metrics.sampleResponses}`} note="có nhắc / hợp lệ" />
+            <Metric label="Mẫu" value={`${metrics.mentionedResponses}/${metrics.sampleResponses}`} note="có nhắc tới / hợp lệ" />
           </OverviewCard>
         </div>
 
@@ -173,7 +173,7 @@ export function IabPanel({ audit, brand, variant = 'overview' }: IabPanelProps) 
     {
       layer: 'Hiện diện (Presence)',
       rows: [
-        ['Tỷ lệ được nhắc (Mention Rate)', fmt(presence.mentionRate), 'Tỷ lệ câu trả lời có nhắc thương hiệu', presence.mentionRate < 50],
+        ['Tỷ lệ được nhắc tới (Mention Rate)', fmt(presence.mentionRate), 'Tỷ lệ câu trả lời có nhắc tới thương hiệu', presence.mentionRate < 50],
         ['Tỷ lệ trích dẫn website (Website Citation)', fmt(presence.citationRate), 'Tỷ lệ câu trả lời dẫn link website chính thức; IAB Citation đầy đủ còn gồm nêu tên nguồn', presence.citationRate < 30],
         ['Thị phần nhắc (Share of Voice)', fmt(presence.shareOfVoice), 'Tỷ lệ nhắc thương hiệu trên tổng nhắc mọi thương hiệu', presence.shareOfVoice < 30],
         ['Đà thay đổi (Momentum)', signed(presence.momentum), 'Thay đổi so với lần audit trước', presence.momentum !== null && presence.momentum < 0],

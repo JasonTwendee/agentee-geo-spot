@@ -51,7 +51,7 @@ export function ActionPlanTab({
         </div>
         <h3 className="mt-4 font-display text-xl font-semibold text-ink">Chưa có kế hoạch hành động</h3>
         <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-ink">
-          Hoàn tất thu thập & chấm điểm để hệ thống tổng hợp khuyến nghị ưu tiên từ số liệu thực tế.
+          Hoàn tất thu thập & chấm điểm để hệ thống tổng hợp gợi ý ưu tiên từ số liệu thực tế.
         </p>
         {audit.scores && (
           <button type="button" onClick={onResynthesize} disabled={busyAction !== null} className="ui-btn-primary mt-5">

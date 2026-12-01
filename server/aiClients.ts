@@ -769,9 +769,9 @@ ${siteContext.slice(0, 2200)}
 Phân bổ số lượng câu hỏi theo từng nhóm (category):
 1. "brand" (${counts.brand} câu): Hỏi trực tiếp về "${config.brand_name}" (ví dụ: "${config.brand_name} cung cấp dịch vụ gì?", "${config.brand_name} có uy tín không?"). BẮT BUỘC chứa tên thương hiệu.
 2. "comparison" (${counts.comparison} câu): So sánh "${config.brand_name}" với đối thủ cụ thể hoặc lựa chọn thay thế. BẮT BUỘC chứa tên thương hiệu.
-3. "category" (${counts.category} câu): Hỏi danh sách nhà cung cấp trong ngành/thị trường (KHÔNG ĐƯỢC nhắc tên "${config.brand_name}").
-4. "buying_advice" (${counts.buying_advice} câu): Xin tư vấn chọn nhà cung cấp cho nhu cầu/ngân sách cụ thể (KHÔNG ĐƯỢC nhắc tên "${config.brand_name}").
-5. "problem_solving" (${counts.problem_solving} câu): Mô tả bài toán/vấn đề của doanh nghiệp và hỏi nên chọn giải pháp/đối tác nào (KHÔNG ĐƯỢC nhắc tên "${config.brand_name}").
+3. "category" (${counts.category} câu): Hỏi danh sách nhà cung cấp trong ngành/thị trường (KHÔNG ĐƯỢC nhắc tới "${config.brand_name}").
+4. "buying_advice" (${counts.buying_advice} câu): Xin tư vấn chọn nhà cung cấp cho nhu cầu/ngân sách cụ thể (KHÔNG ĐƯỢC nhắc tới "${config.brand_name}").
+5. "problem_solving" (${counts.problem_solving} câu): Mô tả bài toán/vấn đề của doanh nghiệp và hỏi nên chọn giải pháp/đối tác nào (KHÔNG ĐƯỢC nhắc tới "${config.brand_name}").
 
 Quy tắc tận dụng dữ liệu đã có: KHÔNG tạo câu hỏi chỉ để hỏi lại địa chỉ, giờ mở cửa, rating, số review hoặc category đã có trong Google Business Profile. Ưu tiên câu hỏi discovery, so sánh, tư vấn mua và problem-solving mà AI phải tự tìm/gợi ý.
 Quy tắc ngôn ngữ: Viết "text" tự nhiên như người dùng thật tại thị trường "${config.market}"; thêm "text_vi" là bản dịch tiếng Việt tự nhiên, giữ nguyên thuật ngữ chuyên ngành và tên thương hiệu.
@@ -2007,14 +2007,14 @@ ${responseRecord.raw_response.slice(0, 4500)}
 - recommended: AI chủ động đề xuất thương hiệu cho nhu cầu của người hỏi.
 - evaluated: AI phân tích ưu/nhược điểm hoặc năng lực thương hiệu một cách có nội dung nhưng không khuyên rõ.
 - positioned: AI mô tả vị thế/phân khúc của thương hiệu trong thị trường.
-- linked: Nhắc tên thương hiệu kèm đường dẫn tới website.
+- linked: Nhắc tới thương hiệu kèm đường dẫn tới website.
 - mentioned: Chỉ nhắc qua tên trong danh sách hoặc đoạn văn.
 - source_only: Website được trích làm nguồn nhưng tên thương hiệu không xuất hiện trong câu trả lời.
 - absent: Không xuất hiện cả tên lẫn nguồn.
 
 Quy tắc:
 - Nếu không chắc chắn giữa 2 mức, chọn mức thấp hơn và hạ confidence (< 0.75).
-- providers_listed: trích xuất tối đa 10 công ty/nhà cung cấp được nhắc (gồm cả thương hiệu nếu có) với position từ 1 đến 10 theo thứ tự xuất hiện/xếp hạng.
+- providers_listed: trích xuất tối đa 10 công ty/nhà cung cấp được nhắc tới (gồm cả thương hiệu nếu có) với position từ 1 đến 10 theo thứ tự xuất hiện/xếp hạng.
 - brand_position: thứ hạng số nguyên của "${config.brand_name}" trong danh sách (1..10), hoặc null nếu không xếp hạng.
 - is_top3 / is_top5 / is_top10: true nếu "${config.brand_name}" nằm tương ứng trong Top 3, Top 5, Top 10.
 - evidence_quote: trích nguyên văn ngắn nhất (1 câu, <= 120 ký tự) từ câu trả lời của AI (ưu tiên câu nhắc thương hiệu; nếu thương hiệu vắng mặt thì trích câu nêu tên các đơn vị Top đầu được AI gợi ý; KHÔNG tự viết "Không có thông tin...").`;
@@ -2253,7 +2253,7 @@ ${
   localBusiness
     ? `Google Business Profile (Google Maps, DataForSEO): ${localBusiness.name} — ${
         localBusiness.rating ?? '—'
-      }/5 (${localBusiness.reviews_count ?? '—'} reviews), ${localBusiness.address ?? '—'}, ${
+      }/5, ${localBusiness.address ?? '—'}, ${
         localBusiness.category ?? '—'
       }. Dùng số liệu này khi nhận định local; không tự bịa rating/review.`
     : ''
@@ -2263,9 +2263,9 @@ Số liệu tổng hợp (đã tính bằng code):
 - GEO Total Score: ${scores.geo_total}/100
 - Technical Readiness: ${scores.technical_score}/100
 - Visibility Score: ${scores.visibility_score}/100 (±${scores.visibility_ci_margin})
-- Điểm khi khách đã biết tên thương hiệu: ${scores.branded_score ?? 'N/A'} (${scores.branded_count} mẫu)
-- Điểm khi khách chưa biết tên (AI phải tự gợi ý): ${scores.unbranded_score ?? 'N/A'} (${scores.unbranded_count} mẫu)
-- Tỷ lệ được nhắc: ${scores.mentioned_rate}% | Khuyên dùng: ${scores.recommended_rate}% | Top 3: ${scores.top3_rate}% | Top 5: ${scores.top5_rate}% | Top 10: ${scores.top10_rate}% | Trích nguồn: ${scores.cited_rate}% | Bị đối thủ thay thế: ${scores.replaced_rate}%
+- Điểm khi người dùng đã biết đến thương hiệu: ${scores.branded_score ?? 'N/A'} (${scores.branded_count} mẫu)
+- Điểm khi người dùng chưa biết đến thương hiệu (AI phải tự gợi ý): ${scores.unbranded_score ?? 'N/A'} (${scores.unbranded_count} mẫu)
+- Tỷ lệ được nhắc tới: ${scores.mentioned_rate}% | Được gợi ý: ${scores.recommended_rate}% | Top 3: ${scores.top3_rate}% | Top 5: ${scores.top5_rate}% | Top 10: ${scores.top10_rate}% | Trích nguồn: ${scores.cited_rate}% | Bị đối thủ thay thế: ${scores.replaced_rate}%
 - Điểm theo nền tảng: ${scores.by_platform.map((p) => `${p.label}: ${p.score}`).join('; ')}
 - Điểm theo nhóm câu hỏi: ${scores.by_category.map((c) => `${c.label}: ${c.score}`).join('; ')}
 - Bảng đối thủ (đã lọc nguồn/directory, gộp tên gần giống): ${
@@ -2273,7 +2273,7 @@ Số liệu tổng hợp (đã tính bằng code):
       .slice(0, 8)
       .map(
         (c) =>
-          `${c.name}${c.is_self ? ' (Thương hiệu)' : ''}: ${c.mentions} lần nhắc, ${c.recommendations} lần khuyên dùng, tỷ lệ khuyên dùng ${c.recommendation_rate ?? 0}%, vị trí TB ${c.avg_position ?? '—'}${c.is_self ? '' : `, tỷ lệ xuất hiện khi bạn không được chọn ${c.win_rate ?? 0}%`}${c.is_leader ? ' [ĐỐI THỦ DẪN ĐẦU]' : ''}`
+          `${c.name}${c.is_self ? ' (Thương hiệu)' : ''}: ${c.mentions} lượt nhắc tới, ${c.recommendations} lượt gợi ý, tỷ lệ gợi ý ${c.recommendation_rate ?? 0}%, vị trí TB ${c.avg_position ?? '—'}${c.is_self ? '' : `, tỷ lệ xuất hiện khi bạn không được chọn ${c.win_rate ?? 0}%`}${c.is_leader ? ' [ĐỐI THỦ DẪN ĐẦU]' : ''}`
       )
       .join('; ') || 'Chưa có'
   }
@@ -2289,7 +2289,7 @@ ${
             `${index + 1}. Câu hỏi: "${item.question}" | AI xếp thương hiệu ở mức: ${item.brand_visibility} | Đối thủ xuất hiện: ${item.competitors
               .map(
                 (competitor) =>
-                  `${competitor.name}${competitor.recommended ? ' (được khuyên dùng)' : ''}${
+                  `${competitor.name}${competitor.recommended ? ' (được gợi ý)' : ''}${
                     competitor.position ? ` #${competitor.position}` : ''
                   }`
               )
@@ -2312,18 +2312,18 @@ Quy tắc bắt buộc khi viết:
 - Không dùng câu chung chung như "cần cải thiện nội dung" hoặc "tăng cường hiện diện". Mỗi nhận định phải gắn với số liệu, câu hỏi hoặc trích dẫn cụ thể.
 - Không trích nguyên văn tiếng Anh trong weaknesses/summary; diễn giải sang tiếng Việt, chỉ giữ tên riêng và thuật ngữ thật cần (AI, GEO, Top 3/5/10, schema).
 - Mỗi điểm yếu chỉ 2–3 câu: (1) AI không chọn bạn vì lý do gì, diễn giải dễ hiểu; (2) đối thủ nào đang được chọn thay thế; (3) bằng chứng kỹ thuật trong ngoặc nếu có.
-- Phân biệt rõ 3 mức: "được nhắc tên" ≠ "được khuyên dùng" ≠ "được chọn thay thế". Chỉ nói một đối thủ "được chọn thay thế" khi đối thủ đó xuất hiện trong danh sách câu hỏi AI không chọn bạn.
-- Nếu tỷ lệ được nhắc cao (khoảng 70% trở lên) nhưng tỷ lệ khuyên dùng hoặc Top 3 thấp, KHÔNG được viết "AI không biết đến bạn" hoặc "thiếu hiện diện". Phải nói rõ: "AI biết bạn nhưng chưa chọn bạn" và giải thích thiếu bằng chứng/lý do để AI ưu tiên bạn.
+- Phân biệt rõ 3 mức: "được nhắc tới" ≠ "được gợi ý" ≠ "được chọn thay thế". Chỉ nói một đối thủ "được chọn thay thế" khi đối thủ đó xuất hiện trong danh sách câu hỏi AI không chọn bạn.
+- Nếu tỷ lệ được nhắc tới cao (khoảng 70% trở lên) nhưng tỷ lệ gợi ý hoặc Top 3 thấp, KHÔNG được viết "AI không biết đến bạn" hoặc "thiếu hiện diện". Phải nói rõ: "AI biết bạn nhưng chưa chọn bạn" và giải thích thiếu bằng chứng/lý do để AI ưu tiên bạn.
 - Không coi Wikipedia, LinkedIn, Google, YouTube, G2, Capterra, Clutch hoặc directory là đối thủ; đó là nguồn tham chiếu. Không tự tạo đối thủ ngoài danh sách đã cung cấp.
-- Khi nhận định đối thủ, ưu tiên đối thủ có tỷ lệ khuyên dùng và tỷ lệ xuất hiện thay thế cao nhất; nêu đúng số liệu, không suy đoán lý do ngoài bằng chứng.
+- Khi nhận định đối thủ, ưu tiên đối thủ có tỷ lệ gợi ý và tỷ lệ xuất hiện thay thế cao nhất; nêu đúng số liệu, không suy đoán lý do ngoài bằng chứng.
 - Chỉ số "tỷ lệ xuất hiện khi bạn không được chọn" chỉ áp dụng cho đối thủ. Không dùng chỉ số này cho thương hiệu của bạn và không suy ra "luôn được chọn" chỉ vì chỉ số đó bằng 0.
-- Với khách chưa biết tên: nêu rõ AI chỉ nhắc thương hiệu trong bao nhiêu câu; các câu còn lại AI chọn đối thủ nào; lý do trực tiếp từ website.
+- Với người dùng chưa biết đến thương hiệu: nêu rõ AI chỉ nhắc tới thương hiệu trong bao nhiêu câu; các câu còn lại AI chọn đối thủ nào; lý do trực tiếp từ website.
 - Action plan phải nêu nền tảng/dữ liệu cụ thể theo loại hình; không đề xuất nền tảng nằm trong mục "KHÔNG đề xuất".
 - Với local_service/healthcare/hospitality: không đề xuất LinkedIn, Wikipedia, Author schema hoặc case study B2B.
 - Khi đề xuất cập nhật năm/dateModified, dùng năm hiện tại (${new Date().getFullYear()}), không dùng năm cũ.
 
 Yêu cầu đầu ra JSON:
-- executive_summary: 2-3 đoạn ngắn, mỗi đoạn cách nhau bằng hai ký tự xuống dòng (\n\n), tổng kết tình trạng sức khỏe AI, nêu rõ sự chênh lệch giữa "khi khách đã biết tên" và "khi khách chưa biết tên", giữa "điểm kỹ thuật" và "mức độ hiển thị trên AI". Ngôn ngữ chính là tiếng Việt; chỉ giữ thuật ngữ chuyên ngành tiếng Anh khi thật cần (GEO, AI, IAB, Top 3/5/10, Schema, robots.txt). Các cụm Technical Readiness, AI Visibility, Action Plan phải viết là "Điểm kỹ thuật", "Mức độ hiển thị trên AI", "Kế hoạch hành động". Không dùng Branded/Unbranded.
+- executive_summary: 2-3 đoạn ngắn, mỗi đoạn cách nhau bằng hai ký tự xuống dòng (\n\n), tổng kết tình trạng sức khỏe AI, nêu rõ sự chênh lệch giữa "khi người dùng đã biết đến thương hiệu" và "khi người dùng chưa biết đến thương hiệu", giữa "điểm kỹ thuật" và "mức độ hiển thị trên AI". Ngôn ngữ chính là tiếng Việt; chỉ giữ thuật ngữ chuyên ngành tiếng Anh khi thật cần (GEO, AI, IAB, Top 3/5/10, Schema, robots.txt). Các cụm Technical Readiness, AI Visibility, Action Plan phải viết là "Điểm kỹ thuật", "Mức độ hiển thị trên AI", "Kế hoạch hành động". Không dùng Branded/Unbranded.
 - top_findings: 3 phát hiện quan trọng nhất gắn với số liệu thật, viết dễ hiểu.
 - strengths: 2-4 điểm mạnh cần giữ.
 - weaknesses: 2-4 điểm yếu cốt lõi, mỗi điểm yếu 2-3 câu theo hướng dẫn ở trên; không đặt mã D1–D6 ở đầu câu.
@@ -2494,7 +2494,7 @@ Hãy trả về JSON ngắn gọn, thực tế bằng tiếng Việt gồm:
 - executive_value_pitch: 1-2 câu nêu rõ giá trị kinh doanh trực tiếp khách hàng nhận được từ báo cáo này (gắn đúng tên thương hiệu và ngành).
 - proposed_sections: 5 mục báo cáo chính (id, title, description ngắn gọn, key_metrics: mảng 3-4 tên chỉ số cụ thể như "Điểm ChatGPT/Gemini/Claude/DeepSeek (/100)", "Top 3 / Top 5 / Top 10 Rate", "Tỷ lệ bị đối thủ lấn át", "Technical D1-D6").
 - target_kpis: 4 chỉ số KPI mục tiêu phù hợp với ngành này (name, target_hint, why_it_matters).
-- sample_queries_preview: 3 câu hỏi mẫu thực tế khách hàng hay hỏi AI trong ngành này (gồm 2 câu hỏi không nhắc tên để đo Top 10 và 1 câu so sánh).`;
+- sample_queries_preview: 3 câu hỏi mẫu thực tế khách hàng hay hỏi AI trong ngành này (gồm 2 câu hỏi không nhắc tới để đo Top 10 và 1 câu so sánh).`;
 
   type RawBlueprint = Omit<ReportBlueprint, 'generated_at'>;
   let parsed: RawBlueprint | null = null;

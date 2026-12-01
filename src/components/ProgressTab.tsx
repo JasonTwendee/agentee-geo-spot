@@ -286,22 +286,22 @@ export function ProgressTab({ brand, selectedId, onSelectAudit, onCreateAudit }:
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-7">
             <MetricCard
-              label="Technical Readiness"
+              label="Điểm kỹ thuật AI"
               value={brand.latestCompleted?.technical_score ?? null}
               delta={deltaOf(brand.latestCompleted?.technical_score, brand.previousCompleted?.technical_score)}
             />
             <MetricCard
-              label="AI Visibility"
+              label="Mức độ hiển thị trên AI"
               value={brand.latestCompleted?.visibility_score ?? null}
               delta={deltaOf(brand.latestCompleted?.visibility_score, brand.previousCompleted?.visibility_score)}
             />
             <MetricCard
-              label="Khách đã biết tên"
+              label="Người dùng đã biết đến thương hiệu"
               value={brand.latestCompleted?.branded_score ?? null}
               delta={deltaOf(brand.latestCompleted?.branded_score, brand.previousCompleted?.branded_score)}
             />
             <MetricCard
-              label="Khách chưa biết tên"
+              label="Người dùng chưa biết đến thương hiệu"
               value={brand.latestCompleted?.unbranded_score ?? null}
               delta={deltaOf(brand.latestCompleted?.unbranded_score, brand.previousCompleted?.unbranded_score)}
             />
@@ -312,7 +312,7 @@ export function ProgressTab({ brand, selectedId, onSelectAudit, onCreateAudit }:
       {hasMixedConfig && (
         <div className="rounded-card border border-amber-200 bg-amber-50 px-4 py-3 text-[11px] leading-relaxed text-amber-900">
           <strong>Lưu ý so sánh:</strong> các lần đánh giá dùng nền tảng hoặc cấu hình câu hỏi khác nhau.
-          Delta và biểu đồ chỉ mang tính tham khảo; IAB khuyến nghị so sánh trên cùng bộ câu hỏi và cùng nền tảng.
+          Delta và biểu đồ chỉ mang tính tham khảo; IAB gợi ý so sánh trên cùng bộ câu hỏi và cùng nền tảng.
         </div>
       )}
 

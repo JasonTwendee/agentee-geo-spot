@@ -944,7 +944,7 @@ export async function crawlAndAuditWebsite(params: {
       max_score: 4,
       evidence_url: localProfile?.url ?? (homepage.statusCode < 400 ? homepage.url : undefined),
       evidence_excerpt: localProfile
-        ? `Google Maps: ${localProfile.rating ?? '—'}/5 (${localProfile.reviews_count ?? '—'} reviews) · ${
+        ? `Google Maps: ${localProfile.rating ?? '—'}/5 · ${
             localProfile.address ?? '—'
           } · Facebook/Instagram/TikTok: ${hasSocial ? 'Có' : 'Không'}.`
         : `Google Business/Maps: ${hasLocalGoogle ? 'Có' : 'Không'} · Yelp/Booksy/Fresha/Tripadvisor: ${

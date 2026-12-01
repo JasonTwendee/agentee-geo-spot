@@ -24,11 +24,11 @@ export const VISIBILITY_LEVEL_POINTS: Record<VisibilityLevel, number> = {
 };
 
 export const VISIBILITY_LEVEL_LABELS: Record<VisibilityLevel, string> = {
-  recommended: 'Khuyên dùng',
+  recommended: 'Được gợi ý',
   evaluated: 'Được đánh giá',
   positioned: 'Được định vị',
   linked: 'Có link',
-  mentioned: 'Chỉ nhắc tên',
+  mentioned: 'Được nhắc tới',
   source_only: 'Chỉ là nguồn',
   absent: 'Vắng mặt',
 };
@@ -605,7 +605,7 @@ export function computeAuditScores(params: {
 }
 
 const META_EMPTY_QUOTE_RE =
-  /^(không có thông tin|không thấy thông tin|chưa có thông tin|không được nhắc|không đề cập|thương hiệu không|không có dữ liệu|không có bảng xếp hạng|danh sách top \d+ tham khảo|lưu ý:|dưới đây là|no information|not mentioned)/i;
+  /^(không có thông tin|không thấy thông tin|chưa có thông tin|không được nhắc tới|không đề cập|thương hiệu không|không có dữ liệu|không có bảng xếp hạng|danh sách top \d+ tham khảo|lưu ý:|dưới đây là|no information|not mentioned)/i;
 
 export function buildAppendixEvidenceSummary(
   items: AIResponseRecord[],

@@ -119,8 +119,8 @@ export function QuestionsTab({
             </p>
             <div className="mt-3 flex flex-wrap gap-1.5">
               <span className="ui-pill bg-teal-light text-slate-ink">{approvedCount}/{draft.length} đã duyệt</span>
-              <span className="ui-pill bg-rose-light text-[#600000]">Đã biết tên {brandedCount}</span>
-              <span className="ui-pill bg-coral-light text-[#600000]">Chưa biết tên {unbrandedCount}</span>
+              <span className="ui-pill bg-rose-light text-[#600000]">Đã biết thương hiệu {brandedCount}</span>
+              <span className="ui-pill bg-coral-light text-[#600000]">Chưa biết thương hiệu {unbrandedCount}</span>
               <span className="ui-pill bg-surface text-slate-ink">
                 {audit.config.repeat_count}× · {audit.config.platforms.length} AI ·{' '}
                 {approvedCount * audit.config.repeat_count * audit.config.platforms.length} lượt gọi
@@ -284,7 +284,7 @@ export function QuestionsTab({
                       ))}
                     </select>
                     <span className={`ui-pill ${question.has_brand_name ? 'bg-rose-light text-[#600000]' : 'bg-teal-light text-slate-ink'}`}>
-                      {question.has_brand_name ? 'Khách đã biết tên' : 'Khách chưa biết tên'}
+                      {question.has_brand_name ? 'Người dùng đã biết đến thương hiệu' : 'Người dùng chưa biết đến thương hiệu'}
                     </span>
                     <select
                       value={question.max_level}

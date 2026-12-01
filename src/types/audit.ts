@@ -213,11 +213,11 @@ export interface CompetitorSummary {
   recommendations: number;
   avg_position: number | null;
   share_of_mentions: number;
-  /** Tỷ lệ câu trả lời AI chủ động khuyên dùng đối thủ này. */
+  /** Tỷ lệ câu trả lời AI chủ động gợi ý đối thủ này. */
   recommendation_rate?: number;
   /** Tỷ lệ câu trả lời AI chọn đối thủ này khi không chọn thương hiệu. */
   win_rate?: number;
-  /** Đối thủ dẫn đầu theo số lần được khuyên dùng. */
+  /** Đối thủ dẫn đầu theo số lần được gợi ý. */
   is_leader?: boolean;
 }
 

@@ -341,8 +341,8 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                 <span className="text-xs font-normal text-slate-500"> /100</span>
               </div>
               <div className="mt-2 space-y-1 text-[10px] text-slate-600">
-                <div>Technical Readiness: <strong>{technical?.total_score.toFixed(1) ?? '—'}</strong></div>
-                <div>AI Visibility: <strong>{scores?.visibility_score.toFixed(1) ?? '—'}</strong></div>
+                <div>Điểm kỹ thuật AI: <strong>{technical?.total_score.toFixed(1) ?? '—'}</strong></div>
+                <div>Mức độ hiển thị trên AI: <strong>{scores?.visibility_score.toFixed(1) ?? '—'}</strong></div>
               </div>
             </div>
             <div className="md:col-span-5">
@@ -391,14 +391,14 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               <div className="mt-0.5 text-[10px] text-slate-500">0.4 Technical + 0.6 Visibility</div>
             </div>
             <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
-              <div className="text-[11px] font-medium text-slate-500">Technical Readiness</div>
+              <div className="text-[11px] font-medium text-slate-500">Điểm kỹ thuật AI</div>
               <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900">
                 {technical ? technical.total_score.toFixed(1) : '—'}/100
               </div>
               <div className="mt-0.5 text-[10px] text-slate-500">{technical?.readiness_tier ?? '—'}</div>
             </div>
             <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
-              <div className="text-[11px] font-medium text-slate-500">AI Visibility</div>
+              <div className="text-[11px] font-medium text-slate-500">Mức độ hiển thị trên AI</div>
               <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900">
                 {scores ? `${scores.visibility_score.toFixed(1)}` : '—'}
                 {scores && (
@@ -413,13 +413,13 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               </div>
             </div>
             <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
-              <div className="text-[11px] font-medium text-slate-500">Khách đã biết tên / chưa biết tên</div>
+              <div className="text-[11px] font-medium text-slate-500">Điểm khi người dùng đã biết / chưa biết thương hiệu</div>
               <div className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-900">
                 {scores?.branded_score?.toFixed(1) ?? '—'}{' '}
                 <span className="text-slate-400">/</span>{' '}
                 <span className="text-blue-700">{scores?.unbranded_score?.toFixed(1) ?? '—'}</span>
               </div>
-              <div className="mt-0.5 text-[10px] text-slate-500">Đã biết tên / chưa biết tên</div>
+              <div className="mt-0.5 text-[10px] text-slate-500">Đã biết thương hiệu / Chưa biết thương hiệu</div>
             </div>
           </div>
 
@@ -448,7 +448,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                   <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
                     <th className="px-2.5 py-2 font-semibold">Hệ thống AI</th>
                     <th className="px-2 py-2 text-right font-semibold">Điểm / 100</th>
-                    <th className="px-2 py-2 text-right font-semibold">Nhắc tên</th>
+                    <th className="px-2 py-2 text-right font-semibold">Nhắc tới</th>
                     <th className="px-2 py-2 text-right font-semibold">Đề xuất</th>
                     <th className="px-2 py-2 text-right font-semibold">Top 3</th>
                     <th className="px-2 py-2 text-right font-semibold">Top 5</th>
@@ -524,7 +524,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
           <section className="space-y-3">
             <div className="space-y-3" data-pdf-keep>
               <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
-                2. Điểm kỹ thuật GEO (Technical Readiness) ({technical.total_score.toFixed(1)}/100)
+                2. Điểm kỹ thuật GEO ({technical.total_score.toFixed(1)}/100)
               </h2>
               <svg
               viewBox="0 0 640 176"
@@ -619,20 +619,20 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
         {scores && (
           <section className="space-y-4 print-avoid-break" data-pdf-keep>
             <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
-              {aiVisibilityNumber}. Điểm hiển thị trên AI & phễu Top 10 → Top 3 (AI Visibility:{' '}
+              {aiVisibilityNumber}. Mức độ hiển thị trên AI & phễu Top 10 → Top 3 ({' '}
               {scores.visibility_score.toFixed(1)} ±{scores.visibility_ci_margin.toFixed(1)})
             </h2>
             <p className="text-xs text-slate-600">
-              Khi khách đã biết tên:{' '}
+              Khi người dùng đã biết đến thương hiệu:{' '}
               <strong className="text-slate-900">{scores.branded_score?.toFixed(1) ?? '—'}</strong> ·
-              Khi khách chưa biết tên:{' '}
+              Khi người dùng chưa biết đến thương hiệu:{' '}
               <strong className="text-blue-700">{scores.unbranded_score?.toFixed(1) ?? '—'}</strong>
             </p>
 
             <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-7 rounded-md border border-slate-200 bg-slate-50/70 p-3 text-center">
               {[
-                { label: 'Nhắc tên', val: scores.mentioned_rate },
-                { label: 'Khuyên dùng', val: scores.recommended_rate },
+                { label: 'Nhắc tới', val: scores.mentioned_rate },
+                { label: 'Được gợi ý', val: scores.recommended_rate },
                 { label: 'Top 10', val: top10Rate },
                 { label: 'Top 5', val: top5Rate },
                 { label: 'Top 3', val: scores.top3_rate },
@@ -702,7 +702,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               {aiVisibilityNumber}.1. Phân tích theo nhóm câu hỏi & mục đích tìm kiếm
             </h2>
             <p className="text-[11px] leading-relaxed text-slate-500">
-              High theo dõi sâu hơn theo từng nhóm nhu cầu: mức nhắc tên, Top 3, đối thủ nổi bật và nguồn AI đang trích dẫn.
+              High theo dõi sâu hơn theo từng nhóm nhu cầu: mức nhắc tới, Top 3, đối thủ nổi bật và nguồn AI đang trích dẫn.
             </p>
             <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
               <thead>
@@ -710,7 +710,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                   <th className="px-2.5 py-2 font-semibold">Nhóm câu hỏi</th>
                   <th className="px-2 py-2 text-right font-semibold">Mẫu</th>
                   <th className="px-2 py-2 text-right font-semibold">Điểm</th>
-                  <th className="px-2 py-2 text-right font-semibold">Nhắc tên</th>
+                  <th className="px-2 py-2 text-right font-semibold">Nhắc tới</th>
                   <th className="px-2 py-2 text-right font-semibold">Top 3</th>
                   <th className="px-2.5 py-2 font-semibold">Đối thủ nổi bật</th>
                   <th className="px-2.5 py-2 font-semibold">Nguồn chính</th>
@@ -743,14 +743,14 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
         {scores && (
           <section className="space-y-3">
             <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
-              {competitorNumber}. So sánh Thương hiệu & Đối thủ cạnh tranh
+              {competitorNumber}. So sánh Thương hiệu & Đối thủ
             </h2>
             <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
                   <th className="px-2.5 py-2 font-semibold">Thương hiệu / Đối thủ</th>
-                  <th className="px-2 py-2 text-right font-semibold">Số lần nhắc</th>
-                  <th className="px-2 py-2 text-right font-semibold">Khuyên dùng</th>
+                  <th className="px-2 py-2 text-right font-semibold">Lượt nhắc tới</th>
+                  <th className="px-2 py-2 text-right font-semibold">Được gợi ý</th>
                   <th className="px-2 py-2 text-right font-semibold">Vị trí TB</th>
                   <th className="px-2.5 py-2 text-right font-semibold">Tỷ lệ xuất hiện</th>
                 </tr>
@@ -897,7 +897,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
             {iabGrade.platforms} nền tảng).
           </p>
           <p>
-            <strong>Đã đo:</strong> tỷ lệ được nhắc, tỷ lệ trích dẫn website, thị phần nhắc, vị trí,
+            <strong>Đã đo:</strong> tỷ lệ được nhắc tới, tỷ lệ trích dẫn website, thị phần nhắc, vị trí,
             Top 3/5/10, sắc thái (heuristic từ positive/negative attributes), tỷ lệ tín hiệu tiêu cực,
             mức độ gợi ý (heuristic từ visibility level). <strong>Chưa đo:</strong>{' '}
             tỷ lệ ảo giác (Hallucination), tỷ lệ sai thông tin (Factual Inaccuracy), Post-Citation CTR —

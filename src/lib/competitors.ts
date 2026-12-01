@@ -158,7 +158,7 @@ export function buildFallbackCompetitorAnalysis(scores: AuditScores): Competitor
 
   if (leader) {
     why.push(
-      `${leader.name} được AI nhắc ${leader.mentions} lần và chủ động khuyên dùng ${leader.recommendations} lần.`
+      `${leader.name} được AI nhắc tới ${leader.mentions} lần và chủ động gợi ý ${leader.recommendations} lần.`
     );
     why.push(
       `${leader.name} xuất hiện thay thế bạn trong ${(leader.win_rate ?? leader.share_of_mentions).toFixed(1)}% câu trả lời.`
@@ -173,7 +173,7 @@ export function buildFallbackCompetitorAnalysis(scores: AuditScores): Competitor
   const whereYouWin: string[] = [];
   if (self && self.mentions > 0) {
     whereYouWin.push(
-      `Bạn vẫn được AI nhắc trong ${self.mentions} câu và được khuyên dùng trong ${self.recommendations} câu.`
+      `Bạn vẫn được AI nhắc tới trong ${self.mentions} câu và được gợi ý trong ${self.recommendations} câu.`
     );
   } else {
     whereYouWin.push('Chưa có câu trả lời nào AI chủ động nhắc hoặc chọn thương hiệu của bạn.');

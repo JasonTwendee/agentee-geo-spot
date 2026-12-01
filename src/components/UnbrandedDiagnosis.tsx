@@ -136,18 +136,18 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
   const heading = highMention
     ? 'AI biết bạn, nhưng chưa chọn bạn'
     : mediumMention
-    ? 'AI nhắc bạn ở mức trung bình'
-    : 'AI chưa biết đến bạn';
+    ? 'Thương hiệu được nhắc tới ở mức trung bình'
+    : 'AI chưa biết đến thương hiệu';
 
   const explanation = highMention
-    ? `AI nhắc ${brand} trong ${mentioned.length}/${total} câu (${mentionRate.toFixed(0)}%), nhưng chỉ ${recommended.length} câu chủ động khuyên dùng (${recommendedRate.toFixed(0)}%) và ${top3.length} câu nằm trong Top 3 (${top3Rate.toFixed(0)}%).`
-    : `AI nhắc ${brand} trong ${mentioned.length}/${total} câu (${mentionRate.toFixed(0)}%).`;
+    ? `AI nhắc tới ${brand} trong ${mentioned.length}/${total} câu (${mentionRate.toFixed(0)}%), nhưng chỉ ${recommended.length} câu chủ động gợi ý (${recommendedRate.toFixed(0)}%) và ${top3.length} câu nằm trong Top 3 (${top3Rate.toFixed(0)}%).`
+    : `AI nhắc tới ${brand} trong ${mentioned.length}/${total} câu (${mentionRate.toFixed(0)}%).`;
 
   const conclusion = highMention
-    ? `Điểm ${scores.unbranded_score?.toFixed(1) ?? '—'}/100 thấp hơn mức độ được nhắc vì AI chưa có đủ bằng chứng để chọn ${brand}. Vấn đề chính không phải là thiếu hiện diện, mà là thiếu lý do để AI ưu tiên bạn thay vì ${
+    ? `Điểm ${scores.unbranded_score?.toFixed(1) ?? '—'}/100 thấp hơn mức độ được nhắc tới vì AI chưa có đủ bằng chứng để chọn ${brand}. Vấn đề chính không phải là thiếu hiện diện, mà là thiếu lý do để AI ưu tiên bạn thay vì ${
         topCompetitor || 'đối thủ'
       }. Thiếu sót chính: ${gapSummary}.`
-    : `Khi khách chưa biết tên, AI không có đủ thông tin về ${brand} (${gapSummary}) nên chọn ${
+    : `Khi người dùng chưa biết đến thương hiệu, AI không có đủ thông tin về ${brand} (${gapSummary}) nên chọn ${
         topCompetitor || 'đối thủ'
       } thay vì ${brand}.`;
 
@@ -158,7 +158,7 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
           ? 'rounded border border-[#f2b8b5] bg-[#fff8f7] p-3.5'
           : 'rounded-feature border border-[#f2b8b5] bg-[#fff8f7] p-5'
       }
-      aria-label="Vì sao điểm khi khách chưa biết tên còn thấp"
+      aria-label="Vì sao điểm khi người dùng chưa biết đến thương hiệu còn thấp"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-2.5">
@@ -167,7 +167,7 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
           </span>
           <div>
             <div className="text-[9px] font-bold uppercase tracking-[0.1em] text-[#b42318]">
-              Vì sao điểm khi khách chưa biết tên còn thấp
+              Vì sao điểm khi người dùng chưa biết đến thương hiệu còn thấp
             </div>
             <h3 className={`${report ? 'text-[13px]' : 'text-[15px]'} mt-0.5 font-semibold text-[#7a1a12]`}>
               {heading}
@@ -182,7 +182,7 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
             <span className="text-[11px] font-medium text-[#b42318]/60">/100</span>
           </div>
           <div className="text-[9px] text-[#9f1d14]/70">
-            {unbrandedQuestions.length} câu hỏi không nhắc thương hiệu
+            {unbrandedQuestions.length} câu hỏi chưa biết thương hiệu
           </div>
         </div>
       </div>
@@ -222,7 +222,7 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
 
         <div>
           <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-[0.08em] text-[#9f1d14]/75">
-            <Users className="h-3 w-3" /> Đối thủ thay thế
+            <Users className="h-3 w-3" /> Đối thủ
           </div>
           <div className="mt-1.5 space-y-1">
             {competitors.length > 0 ? (
@@ -232,7 +232,7 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
                   <span className="shrink-0 font-mono text-[10px] text-[#9f1d14]/75">
                     {competitor.mentions} câu
                     {competitor.recommendations > 0
-                      ? ` · ${competitor.recommendations} khuyên dùng`
+                      ? ` · ${competitor.recommendations} gợi ý`
                       : ''}
                   </span>
                 </div>

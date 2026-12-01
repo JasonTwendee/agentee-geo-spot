@@ -51,9 +51,6 @@ export function LocalBusinessCard({ profile, report = false }: LocalBusinessCard
               {rating !== null ? rating.toFixed(1) : '—'}/5
             </span>
           </div>
-          <div className="text-[9px] text-muted-ink">
-            {profile.reviews_count ?? '—'} reviews
-          </div>
         </div>
       </div>
 

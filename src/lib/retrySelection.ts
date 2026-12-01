@@ -49,7 +49,7 @@ export function scoreRetryCandidates(params: {
       const mentioned = new Set(items.map((item) => Boolean(item.analysis?.brand_mentioned)));
       if (mentioned.size > 1) {
         score += 2;
-        reasons.push('nhắc tên không đồng nhất giữa các nền tảng');
+        reasons.push('nhắc tới không đồng nhất giữa các nền tảng');
       }
 
       const levels = new Set(items.map((item) => item.analysis?.visibility_level));

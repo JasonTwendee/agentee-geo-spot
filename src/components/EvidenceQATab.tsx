@@ -105,7 +105,7 @@ export function EvidenceQATab({
               Đã rà soát <strong className="font-mono">{qa?.reviewed_count ?? 0}</strong> mẫu
             </span>
             <span className="ui-pill bg-rose-light text-[#600000]">
-              Khớp nhắc tên {qa?.brand_mentioned_agreement !== null && qa?.brand_mentioned_agreement !== undefined ? `${qa.brand_mentioned_agreement}%` : '—'}
+              Khớp nhắc tới {qa?.brand_mentioned_agreement !== null && qa?.brand_mentioned_agreement !== undefined ? `${qa.brand_mentioned_agreement}%` : '—'}
             </span>
             <span className="ui-pill bg-yellow-light text-[#746019]">
               Khớp Top 3 {qa?.is_top3_agreement !== null && qa?.is_top3_agreement !== undefined ? `${qa.is_top3_agreement}%` : '—'}
@@ -317,7 +317,7 @@ export function EvidenceQATab({
                                 </div>
                                 <div className="grid grid-cols-2 gap-2 text-xs">
                                   <div>
-                                    <span className="text-muted-ink">Nhắc tên:</span>{' '}
+                                    <span className="text-muted-ink">Nhắc tới:</span>{' '}
                                     <strong className="text-ink">{resp.analysis.brand_mentioned ? 'Có' : 'Không'}</strong>
                                   </div>
                                   <div>
@@ -356,7 +356,7 @@ export function EvidenceQATab({
                                       .map(
                                         (p) =>
                                           `#${p.position} ${p.name}${
-                                            p.recommended ? ' (Khuyên dùng)' : ''
+                                            p.recommended ? ' (Được gợi ý)' : ''
                                           }`
                                       )
                                       .join(', ')}
@@ -382,7 +382,7 @@ export function EvidenceQATab({
                                       }
                                       className="h-4 w-4 accent-[#1c1c1e]"
                                     />
-                                    <span>Nhắc tên thương hiệu</span>
+                                    <span>Nhắc tới thương hiệu</span>
                                   </label>
 
                                   <label className="flex items-center gap-2 text-slate-ink">

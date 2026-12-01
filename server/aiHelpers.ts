@@ -326,7 +326,7 @@ export function sanitizeReportSynthesis(value: unknown): ReportSynthesis {
     const title =
       cleanActionText(record.title) ||
       cleanActionText(item) ||
-      `Khuyến nghị ${idx + 1}`;
+      `Gợi ý ${idx + 1}`;
     const category = record.category;
     const priority = record.priority;
     const effort = record.effort;
@@ -429,13 +429,13 @@ export function buildDeterministicFallbackSynthesis(params: {
     executive_summary:
       `Báo cáo sức khỏe AI cho ${config.brand_name} ghi nhận điểm tổng ${scores.geo_total}/100 ` +
       `(sức khỏe kỹ thuật ${scores.technical_score}/100, mức độ xuất hiện trên AI ${scores.visibility_score}/100). ` +
-      `Điểm khi khách đã biết tên đạt ${scores.branded_score ?? 'N/A'} và khi khách chưa biết tên đạt ${
+      `Điểm khi người dùng đã biết đến thương hiệu đạt ${scores.branded_score ?? 'N/A'} và khi người dùng chưa biết đến thương hiệu đạt ${
         scores.unbranded_score ?? 'N/A'
       }.\n\n` +
       `Lưu ý: Do API tổng hợp AI bị giới hạn quota tại thời điểm chạy, phần nhận định và Action Plan dưới đây được tổng hợp tự động trực tiếp từ dữ liệu audit thực tế vừa thu thập.`,
     top_findings: [
       `Điểm tổng đạt ${scores.geo_total}/100 dựa trên ${scores.valid_responses_count} câu trả lời AI hợp lệ.`,
-      `AI nhắc đến thương hiệu trong ${scores.mentioned_rate}% câu trả lời, chủ động gợi ý trong ${scores.recommended_rate}% và dẫn link website trong ${scores.cited_rate}%.`,
+      `AI nhắc tới thương hiệu trong ${scores.mentioned_rate}% câu trả lời, chủ động gợi ý trong ${scores.recommended_rate}% và dẫn link website trong ${scores.cited_rate}%.`,
       `Phát hiện ${failedTechChecks.length} tiêu chí kỹ thuật cần cải thiện để tăng khả năng bot AI đọc và trích nguồn.`,
     ],
     strengths: [
@@ -452,7 +452,7 @@ export function buildDeterministicFallbackSynthesis(params: {
         : 'Cần tiếp tục mở rộng độ phủ nội dung chuyên sâu.',
       scores.cited_rate < 25
         ? `Tỷ lệ trích dẫn nguồn website thương hiệu còn thấp (${scores.cited_rate}%).`
-        : 'Cần tối ưu thêm tỷ lệ được AI chủ động khuyên dùng.',
+        : 'Cần tối ưu thêm tỷ lệ được AI chủ động gợi ý.',
     ],
     action_plan: topFailed.map((check, idx) => ({
       code: `ACT-${String(idx + 1).padStart(2, '0')}`,
@@ -490,21 +490,21 @@ export function buildDeterministicFallbackBlueprint(params: {
       {
         id: 'exec-ai-scorecard',
         title: '1. Bảng điểm tổng GEO & Hiệu suất từng hệ thống AI',
-        description: `So sánh điểm số trực tiếp trên ${platforms.length || 4} mô hình (ChatGPT, Gemini, Claude, DeepSeek) kèm tỷ lệ nhắc tên, khuyên dùng, Top 3/5/10 và tỷ lệ bị đối thủ lấn át.`,
-        key_metrics: ['GEO Total /100', 'Điểm từng AI (/100)', 'Được nhắc đến %', 'Bị lấn át %'],
+        description: `So sánh điểm số trực tiếp trên ${platforms.length || 4} mô hình (ChatGPT, Gemini, Claude, DeepSeek) kèm tỷ lệ nhắc tới, gợi ý, Top 3/5/10 và tỷ lệ bị đối thủ lấn át.`,
+        key_metrics: ['GEO Total /100', 'Điểm từng AI (/100)', 'Được nhắc tới %', 'Bị lấn át %'],
       },
       {
         id: 'top-funnel-visibility',
-        title: '2. Phễu gợi ý & khách đã biết tên vs chưa biết tên',
+        title: '2. Phễu gợi ý & người dùng đã biết đến thương hiệu vs chưa biết thương hiệu',
         description:
-          'Tách biệt khả năng AI nhận diện khi người dùng hỏi thẳng tên thương hiệu và khi khách hàng tìm giải pháp tổng quát không nhắc tên.',
-        key_metrics: ['Đã biết tên vs chưa biết tên', 'Top 10', 'Top 5', 'Top 3'],
+          'Tách biệt khả năng AI nhận diện khi người dùng hỏi thẳng tên thương hiệu và khi khách hàng tìm giải pháp tổng quát không nhắc tới.',
+        key_metrics: ['Đã biết thương hiệu vs chưa biết thương hiệu', 'Top 10', 'Top 5', 'Top 3'],
       },
       {
         id: 'competitor-matrix',
-        title: '3. Ma trận Thương hiệu vs Đối thủ cạnh tranh',
-        description: `Định lượng vị trí trung bình (#rank), số lần xuất hiện và tỷ lệ khuyên dùng giữa ${brandName} và ${compLabel}.`,
-        key_metrics: ['Số lần nhắc', 'Lần khuyên dùng', 'Vị trí TB (#)', 'Share of Mentions'],
+        title: '3. Ma trận Thương hiệu vs Đối thủ',
+        description: `Định lượng vị trí trung bình (#rank), số lần xuất hiện và tỷ lệ gợi ý giữa ${brandName} và ${compLabel}.`,
+        key_metrics: ['Lượt nhắc tới', 'Lần gợi ý', 'Vị trí TB (#)', 'Share of Mentions'],
       },
       {
         id: 'technical-readiness',
@@ -523,14 +523,14 @@ export function buildDeterministicFallbackBlueprint(params: {
     ],
     target_kpis: [
       {
-        name: 'Top 10 / Top 3 khi khách chưa biết tên',
+        name: 'Top 10 / Top 3 khi người dùng chưa biết đến thương hiệu',
         target_hint: 'Top 10 ≥ 40% · Top 3 ≥ 20%',
         why_it_matters: 'Đo cơ hội tiếp cận khách hàng mới chưa từng biết tới thương hiệu.',
       },
       {
         name: 'Tỷ lệ bị đối thủ lấn át',
         target_hint: 'Giảm xuống < 35%',
-        why_it_matters: 'Giảm lượng truy vấn tư vấn mua bị chuyển sang đối thủ cạnh tranh.',
+        why_it_matters: 'Giảm lượng truy vấn tư vấn mua bị chuyển sang đối thủ.',
       },
       {
         name: 'Technical GEO Readiness',

@@ -60,7 +60,7 @@ export function TechnicalTab({ audit, onRecrawl, busyAction }: TechnicalTabProps
       <div className="ui-feature-card">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <span className="ui-pill bg-teal-light text-slate-ink">Technical Readiness</span>
+            <span className="ui-pill bg-teal-light text-slate-ink">Điểm kỹ thuật AI</span>
             <span className="ml-1.5 ui-pill bg-surface text-slate-ink">
               {businessTypeLabel(tech.business_type)}
             </span>
@@ -191,7 +191,7 @@ export function TechnicalTab({ audit, onRecrawl, busyAction }: TechnicalTabProps
                 <th>URL</th>
                 <th className="text-right">HTTP</th>
                 <th className="text-right">Từ (HTML)</th>
-                <th>Schema JSON-LD</th>
+                <th>Dữ liệu có cấu trúc</th>
                 <th className="text-right">PDF</th>
                 <th>Ghi chú</th>
               </tr>

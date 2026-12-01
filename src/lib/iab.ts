@@ -216,7 +216,7 @@ export function iabMeasurementGrade(audit: IabAuditInput): IabMeasurementGrade {
     reasons.push(`Chỉ phủ ${intents}/5 nhóm nhu cầu (thông tin, so sánh, đề xuất, giao dịch, xử lý vấn đề).`);
   }
   if (platforms < 2) {
-    reasons.push('Chỉ có 1 nền tảng AI; IAB khuyến nghị báo cáo riêng và cân nhắc trọng số nền tảng.');
+    reasons.push('Chỉ có 1 nền tảng AI; IAB gợi ý báo cáo riêng và cân nhắc trọng số nền tảng.');
   }
   reasons.push(
     'Chưa đạt mức đủ quyết định (decision-grade): cần đo hàng tuần, đa nền tảng, kiểm chứng ngoài và theo dõi model drift.'

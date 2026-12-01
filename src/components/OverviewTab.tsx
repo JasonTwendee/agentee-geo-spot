@@ -196,7 +196,7 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
           ) : (
             <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
               {[
-                { title: 'Bảng điểm từng AI', desc: 'Điểm /100, tỷ lệ nhắc tên, khuyên dùng và bị lấn át.' },
+                { title: 'Bảng điểm từng AI', desc: 'Điểm /100, tỷ lệ nhắc tới, gợi ý và bị lấn át.' },
                 { title: 'Phễu Top 10 → Top 3', desc: 'Thứ hạng thương hiệu trong danh sách AI thực tế.' },
                 { title: 'Đối thủ & kế hoạch hành động', desc: 'So sánh trực tiếp + kế hoạch cải thiện D1–D6.' },
               ].map((item, index) => (
@@ -231,7 +231,7 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
   const replacedRate = scores?.replaced_rate ?? 0;
   const verdict =
     unbrandedScore < 20 && brandedScore >= 70
-      ? 'AI chỉ nhắc bạn khi khách đã biết tên. Khi khách chưa biết bạn, AI gần như không gợi ý.'
+      ? 'AI chỉ nhắc tới bạn khi người dùng đã biết đến thương hiệu. Khi người dùng chưa biết đến thương hiệu, AI gần như không gợi ý.'
       : replacedRate >= 50
       ? `AI đang chọn đối thủ thay vì bạn trong ${replacedRate.toFixed(0)}% câu trả lời.`
       : geoTotal < 50
@@ -321,7 +321,7 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-7">
           <KpiTile
-            label="Technical Readiness"
+            label="Điểm kỹ thuật AI"
             value={technical ? technical.total_score.toFixed(1) : '—'}
             suffix="/100"
             note={`Mức: ${technical?.readiness_tier ?? '—'} · ${technical?.pages_crawled ?? 0} trang đã crawl`}
@@ -334,7 +334,7 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
             }
           />
           <KpiTile
-            label="AI Visibility"
+            label="Mức độ hiển thị trên AI"
             value={scores ? scores.visibility_score.toFixed(1) : '—'}
             suffix="/100"
             note={scores ? `±${scores.visibility_ci_margin.toFixed(1)} · ${scores.valid_responses_count} câu trả lời hợp lệ · ${scores.missing_responses_count} thiếu` : 'Chờ chạy thu thập AI'}
@@ -342,14 +342,14 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
             icon={<Eye className="h-4 w-4" />}
           />
           <KpiTile
-            label="Khi khách đã biết tên"
+            label="Khi người dùng đã biết đến thương hiệu"
             value={scores?.branded_score !== null && scores?.branded_score !== undefined ? scores.branded_score.toFixed(1) : '—'}
             note={`${scores?.branded_count ?? 0} câu hỏi hỏi đích danh thương hiệu`}
             tone="rose"
             icon={<Sparkles className="h-4 w-4" />}
           />
           <KpiTile
-            label="Khi khách chưa biết tên"
+            label="Khi người dùng chưa biết đến thương hiệu"
             value={scores?.unbranded_score !== null && scores?.unbranded_score !== undefined ? scores.unbranded_score.toFixed(1) : '—'}
             note={`${scores?.unbranded_count ?? 0} câu hỏi AI phải tự gợi ý`}
             tone="coral"
@@ -444,7 +444,7 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
                 3 việc nên làm ngay
               </h2>
               <p className="mt-1 text-xs text-slate-ink">
-                Ưu tiên theo tác động tới khả năng AI nhắc và gợi ý thương hiệu.
+                Ưu tiên theo tác động tới khả năng AI nhắc tới và gợi ý thương hiệu.
               </p>
             </div>
             <button type="button" onClick={() => onNavigateTab('action-plan')} className="ui-btn-secondary">
@@ -493,7 +493,7 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
                     <div className="mb-1 flex items-center justify-between text-xs">
                       <span className="font-medium text-ink">
                         {category.label}{' '}
-                        <span className="text-muted-ink">· {branded ? 'Đã biết tên' : 'Chưa biết tên'}</span>
+                        <span className="text-muted-ink">· {branded ? 'Đã biết thương hiệu' : 'Chưa biết thương hiệu'}</span>
                       </span>
                       <span className="font-mono tabular-nums text-ink">{category.score.toFixed(1)}</span>
                     </div>
@@ -511,7 +511,7 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
             </h2>
             <div className="mt-4 divide-y divide-hairline-soft">
               {[
-                { label: 'AI có nhắc đến bạn', desc: 'Thương hiệu xuất hiện trong câu trả lời', value: scores.mentioned_rate },
+                { label: 'AI có nhắc tới bạn', desc: 'Thương hiệu xuất hiện trong câu trả lời', value: scores.mentioned_rate },
                 { label: 'AI chủ động gợi ý bạn', desc: 'AI đề xuất thương hiệu cho nhu cầu người hỏi', value: scores.recommended_rate },
                 { label: 'Nằm trong 10 gợi ý đầu', desc: 'Top 10 nhà cung cấp được AI liệt kê', value: top10Rate },
                 { label: 'Nằm trong 5 gợi ý đầu', desc: 'Top 5 nhà cung cấp được AI liệt kê', value: top5Rate },
@@ -540,7 +540,7 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
           <div className={`ui-feature-card ${depth.showTechnicalSection ? 'lg:col-span-7' : 'lg:col-span-12'}`}>
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
-                <span className="ui-label">Đối thủ cạnh tranh</span>
+                <span className="ui-label">Đối thủ</span>
                 <h2 className="mt-1 font-display text-lg font-semibold tracking-tight text-ink">
                   Bạn đang đứng ở đâu?
                 </h2>
@@ -558,10 +558,10 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
                   <thead>
                     <tr>
                       <th>Thương hiệu / đối thủ</th>
-                      <th className="text-right">Nhắc</th>
-                      <th className="text-right">Khuyên</th>
+                      <th className="text-right">Nhắc tới</th>
+                      <th className="text-right">Gợi ý</th>
                       <th className="text-right">Vị trí TB</th>
-                      <th className="text-right">Thị phần</th>
+                      <th className="text-right">Tỷ lệ xuất hiện</th>
                     </tr>
                   </thead>
                   <tbody>
