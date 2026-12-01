@@ -1020,7 +1020,7 @@
     },
     "reportPdf": {
       "path": "src/components/ReportPdfTab.tsx",
-      "notes": "Print-ready A4 report with optional appendix; PDF/print/JSON export."
+      "notes": "Print-ready A4 report with overview verdict/cards, visibility funnel, technical, competitor analysis, action plan, optional appendix; PDF/print/JSON export."
     },
     "exports": {
       "path": "src/lib/pdfExport.ts",

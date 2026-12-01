@@ -24,19 +24,19 @@
 | New audit modal | `src/components/NewAuditModal.tsx` | - | - | - | - | URL-only + Low/Medium/High; brand/market/competitors auto-detected; no platform picker |
 | Brand grouping | `src/lib/brands.ts` | - | `brandKeyFromUrl`, `groupAuditsByBrand`, `brandProgressHistory`, `auditLevelLabel` | - | `src/lib/brands.test.ts` | Groups audits by domain into brand process; computes latest/previous/delta |
 | Progress tab | `src/components/ProgressTab.tsx` | - | - | - | - | Brand-level GEO chart, metric deltas, audit history, create-next-audit CTA |
-| Customer copy | `src/lib/copy.ts` | - | `friendlyCopy` | - | - | Replaces legacy Branded/Unbranded labels; keeps technical terms English |
+| Customer copy | `src/lib/copy.ts` | - | `friendlyCopy` | - | - | Rewrites internal/technical wording into customer-friendly Vietnamese; hides review counts; keeps proper nouns/acronyms |
 | IAB metrics | `src/lib/iab.ts` | - | `buildIabMetrics`, `iabMeasurementGrade` | - | `src/lib/iab.test.ts` | 4P metrics (Presence/Prominence/Portrayal/Persuasion) + Exploratory/Directional grade |
-| IAB panel | `src/components/IabPanel.tsx` | - | - | - | - | Compact Overview 4P cards + detailed report disclosure/methodology |
+| IAB panel | `src/components/IabPanel.tsx` | - | - | - | - | Compact 4P cards (Overview + PDF report) + method/limits disclosure |
 | Strengths/weaknesses | `src/components/StrengthsWeaknesses.tsx` | - | - | - | - | Red-highlighted weaknesses first, strengths second; shared by Overview and PDF report |
 | Audit levels | `src/lib/auditLevels.ts` | - | `getAuditLevelConfig`, `normalizeAuditLevel` | - | `src/lib/auditLevels.test.ts` | Low 10×1×10, Medium 25×2×20, High 50×3×30 |
 | Site identity | `src/lib/siteIdentity.ts` | - | `deriveBrandFromUrl`, `deriveAliasesFromBrand`, `detectMarketFromText`, `buildFallbackSiteIdentity` | - | `src/lib/siteIdentity.test.ts` | Heuristic fallback for URL-only audits |
 | Pipeline banner | `src/components/PipelineBanner.tsx` | - | - | - | - | 4-step sequential audit banner + run/retry actions |
-| Overview tab | `src/components/OverviewTab.tsx` | - | - | - | - | Direct diagnosis hero, KPI strip, red weaknesses, IAB 4P, action plan, competitor matrix, detail sections |
+| Overview tab | `src/components/OverviewTab.tsx` | - | - | - | - | Direct diagnosis hero with shared health/verdict, KPI strip, red weaknesses, IAB 4P, action plan, competitor matrix |
 | Technical tab | `src/components/TechnicalTab.tsx` | - | - | - | - | D1–D6 summary/checks, audited-page table, recheck |
 | Questions tab | `src/components/QuestionsTab.tsx` | - | - | - | - | Inline edit/add/delete/approve, regenerate, save, run |
 | Evidence/QA tab | `src/components/EvidenceQATab.tsx` | - | - | - | - | Raw answers, citations with liveness, confidence filters, human labels, reanalyze |
 | Action plan tab | `src/components/ActionPlanTab.tsx` | - | - | - | - | Executive summary, strengths/weaknesses, prioritized items, category filter, re-synthesize |
-| Report tab | `src/components/ReportPdfTab.tsx` | - | - | - | - | Print-ready A4 report with 1.1 strengths/weaknesses, 1.2 IAB 4P, 1.3 summary, technical, visibility, competitor, Action Plan, methodology, appendix |
+| Report tab | `src/components/ReportPdfTab.tsx` | - | - | - | - | Print-ready A4 report: verdict/KPIs, platform cards, 1.1 strengths, 1.2 IAB cards, 1.3 summary, visibility funnel, technical, competitor analysis/table, Action Plan, methodology, appendix |
 | Data files | `data/audits.json`, `data/ai-cache.json` | - | - | - | - | Runtime state; do not hand-edit while server runs |
 | Docker image | `Dockerfile`, `.dockerignore` | - | - | - | - | Node 24 multi-stage build; runtime `node server.js`; `/app/data` volume |
 | Compose stack | `docker-compose.yml` | - | - | - | - | `app` + `nginx`; healthcheck; named volume `geospot_data`; configurable host ports |

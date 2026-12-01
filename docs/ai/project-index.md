@@ -13,7 +13,7 @@ High-level AI-readable map of the Agentee GEOSpot "GEO Audit" app.
 - Active profile: generic.
 - Main app entry: `server.ts` (API + dev Vite middleware + production static host). UI entry: `src/main.tsx` -> `src/App.tsx`.
 - Production entry: `server.js` (esbuild bundle of `server.ts`), run with `node server.js`.
-- Test command: `npm test` (33 tests).
+- Test command: `npm test` (73 tests).
 - Lint/typecheck command: `npm run lint` (`tsc --noEmit`).
 - Build command: `npm run build` (`vite build` + `esbuild` server bundle).
 - Verify command: `npm run verify` (lint + test + build).
