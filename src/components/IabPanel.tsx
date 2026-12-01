@@ -145,10 +145,10 @@ export function IabPanel({ audit, brand, variant = 'overview' }: IabPanelProps) 
           <div>
             <span className="ui-label">IAB 4P</span>
             <h2 className="mt-1 font-display text-lg font-semibold tracking-tight text-ink">
-              AI Visibility theo chuẩn IAB
+              Mức độ hiển thị AI theo chuẩn IAB
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-ink">
-              4 lớp: Presence → Prominence → Portrayal → Persuasion. Điểm GEO chỉ là lớp trình bày.
+              4 lớp: Hiện diện → Nổi bật → Mô tả → Thuyết phục. Điểm GEO chỉ là lớp trình bày.
             </p>
           </div>
           <GradePill level={grade.level} />
@@ -213,7 +213,7 @@ export function IabPanel({ audit, brand, variant = 'overview' }: IabPanelProps) 
   return (
     <section className="space-y-4">
       <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
-        1.2. IAB AI Visibility 4P & Phương pháp đo
+        1.2. Khung IAB 4P & Phương pháp đo
       </h2>
 
       <div className="flex flex-wrap items-center gap-2">
