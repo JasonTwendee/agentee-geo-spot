@@ -8,6 +8,7 @@ interface CompetitorAnalysisCardProps {
   scores: AuditScores;
   analysis?: CompetitorAnalysis;
   variant?: 'default' | 'report';
+  compact?: boolean;
 }
 
 function BulletList({
@@ -35,6 +36,7 @@ export function CompetitorAnalysisCard({
   scores,
   analysis,
   variant = 'default',
+  compact = false,
 }: CompetitorAnalysisCardProps) {
   const value = analysis ?? buildFallbackCompetitorAnalysis(scores);
   const isReport = variant === 'report';
@@ -85,24 +87,29 @@ export function CompetitorAnalysisCard({
         </div>
       </div>
 
-      <div className={`mt-4 grid grid-cols-1 gap-4 ${isReport ? '' : 'lg:grid-cols-2'}`}>
+      <div className={`mt-4 grid grid-cols-1 gap-4 ${isReport || compact ? '' : 'lg:grid-cols-2'}`}>
         <div>
           <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#8a1c1c]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#c71515]" />
             Vì sao đối thủ được chọn
           </div>
-          <BulletList items={value.why_they_win} tone="danger" />
+          <BulletList
+            items={compact ? value.why_they_win.slice(0, 2) : value.why_they_win}
+            tone="danger"
+          />
         </div>
-        <div>
-          <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-success">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Bạn đang có lợi thế ở đâu
+        {!compact && (
+          <div>
+            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-success">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Bạn đang có lợi thế ở đâu
+            </div>
+            <BulletList items={value.where_you_win} tone="success" />
           </div>
-          <BulletList items={value.where_you_win} tone="success" />
-        </div>
+        )}
       </div>
 
-      {value.actions.length > 0 && (
+      {!compact && value.actions.length > 0 && (
         <div className="mt-4 rounded-card border border-hairline bg-canvas px-3.5 py-3">
           <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-brand">
             Việc cần làm để cạnh tranh tốt hơn

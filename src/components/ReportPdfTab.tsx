@@ -802,6 +802,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               scores={scores}
               analysis={synthesis?.competitor_analysis}
               variant="report"
+              compact={audit.config.audit_level === 'low'}
             />
           </section>
         )}
