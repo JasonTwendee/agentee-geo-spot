@@ -23,7 +23,7 @@
 
 ## Notes
 
-- No authentication or authorization layer exists in the app. Production relies on Nginx basic auth (`deploy/nginx/geospot.conf`).
+- App routes require a Keycloak OIDC session (`server/auth.ts`); `/api/health` and `/auth/*` are public. Audit routes are scoped by `org_id`; cross-org IDs return 404.
 - Background endpoints return immediately (202); clients must poll `GET /api/audits/:id`.
 - JSON body limit is 2 MB.
 - Production build: `npm run build` emits `dist/` + `server.js`; `npm start` runs `node server.js` (Node 24).

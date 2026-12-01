@@ -1,5 +1,6 @@
 import { detectBrandMention } from '../src/lib/scoring.ts';
 import { buildFallbackCompetitorAnalysis } from '../src/lib/competitors.ts';
+import crypto from 'node:crypto';
 import type {
   AIPlatform,
   AIResponseRecord,
@@ -141,6 +142,54 @@ function buildEntityGrounding(
     return `\n\nThông tin định danh bắt buộc: ${facts.join(' · ')}.\nChỉ trả lời về đúng thương hiệu này; không nhầm với doanh nghiệp cùng tên ở địa phương khác. Nếu không tìm thấy dữ liệu xác thực, hãy nói rõ là không tìm thấy.`;
   }
   return `\n\nEntity context (must use): ${facts.join(' · ')}.\nAnswer only about this exact business; do not confuse it with other businesses with the same name in other locations. If you cannot verify the information, say so.`;
+}
+
+export function buildQuestionsCacheKey(input: QuestionsCacheInput): string {
+  // The slice must mirror generateQuestionsWithLLM: only the first 2200 chars
+  // of siteContext ever reach the prompt, so trailing crawl noise must not bust the key.
+  // `level` is explicit (not just `total`): two modes must never share questions
+  // even if they ever converge on the same question count.
+  const normalized = {
+    v: 'qcache-v1',
+    level: input.level.trim().toLowerCase(),
+    websiteUrl: input.websiteUrl.trim().toLowerCase(),
+    brandName: input.brandName.trim().toLowerCase(),
+    brandAliases: [...input.brandAliases].map((a) => a.trim().toLowerCase()).sort(),
+    market: input.market.trim().toLowerCase(),
+    industry: input.industry.trim().toLowerCase(),
+    competitors: [...input.competitors].map((c) => c.trim().toLowerCase()).sort(),
+    total: input.total,
+    siteContext: input.siteContext.slice(0, 2200),
+    localBusiness: input.localBusiness
+      ? {
+          name: input.localBusiness.name ?? '',
+          rating: input.localBusiness.rating ?? null,
+          reviews_count: input.localBusiness.reviews_count ?? null,
+          category: input.localBusiness.category ?? '',
+          address: input.localBusiness.address ?? '',
+        }
+      : null,
+  };
+  return crypto.createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
+}
+
+export interface QuestionsCacheInput {
+  level: string;
+  websiteUrl: string;
+  brandName: string;
+  brandAliases: string[];
+  market: string;
+  industry: string;
+  competitors: string[];
+  total: number;
+  siteContext: string;
+  localBusiness?: {
+    name?: string;
+    rating?: number | string | null;
+    reviews_count?: number | null;
+    category?: string;
+    address?: string;
+  } | null;
 }
 
 export function extractProviderCandidates(text: string): string[] {
@@ -468,7 +517,7 @@ export function buildDeterministicFallbackBlueprint(params: {
         id: 'action-plan',
         title: '5. Action Plan ưu tiên & Phụ lục bằng chứng',
         description:
-          'Danh sách việc cần làm xếp theo tác động (Cao/TB/Thấp) gắn trực tiếp với URL và dữ liệu kiểm toán vừa thu thập.',
+          'Danh sách việc cần làm xếp theo tác động (Cao/TB/Thấp) gắn trực tiếp với URL và dữ liệu đánh giá vừa thu thập.',
         key_metrics: ['5–8 đầu việc ưu tiên', 'Mức nỗ lực S/M/L', 'Tóm tắt bằng chứng AI'],
       },
     ],

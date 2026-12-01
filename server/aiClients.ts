@@ -27,6 +27,7 @@ import {
   ANTHROPIC_CANDIDATE_MODELS,
   type AnthropicContentBlock,
   buildCollectionQueryPrompt,
+  buildQuestionsCacheKey,
   type CollectionEntityContext,
   buildDeterministicFallbackAnalysis,
   buildDeterministicFallbackBlueprint,
@@ -677,14 +678,52 @@ Chỉ trả về JSON đúng schema, không giải thích thêm.`;
   };
 }
 
-export async function generateQuestionsWithLLM(params: {
-  config: AuditRunConfig;
-  siteContext: string;
-  localBusiness?: LocalBusinessProfile;
-}): Promise<AuditQuestion[]> {
+export async function generateQuestionsWithLLM(
+  params: {
+    config: AuditRunConfig;
+    siteContext: string;
+    localBusiness?: LocalBusinessProfile;
+  },
+  opts: { useCache?: boolean } = {}
+): Promise<AuditQuestion[]> {
   const { config, siteContext, localBusiness } = params;
 
   const total = Math.max(5, Math.min(50, config.question_count || 15));
+
+  // Cost guard: identical crawl + DataForSEO snapshot ⇒ identical question set.
+  // Reuse the cached set (with fresh IDs) instead of burning an LLM call.
+  const questionsCacheKey =
+    opts.useCache === false
+      ? null
+      : buildQuestionsCacheKey({
+          level: config.audit_level ?? 'medium',
+          websiteUrl: config.website_url,
+          brandName: config.brand_name,
+          brandAliases: config.brand_aliases,
+          market: config.market,
+          industry: config.industry,
+          competitors: config.competitors,
+          total,
+          siteContext,
+          localBusiness: localBusiness
+            ? {
+                name: localBusiness.name,
+                rating: localBusiness.rating,
+                reviews_count: localBusiness.reviews_count,
+                category: localBusiness.category,
+                address: localBusiness.address,
+              }
+            : null,
+        });
+  if (questionsCacheKey) {
+    const cached = aiCache.getQuestions(questionsCacheKey);
+    if (cached && cached.length > 0) {
+      const now = Date.now();
+      return cached
+        .slice(0, total)
+        .map((q, idx) => ({ ...q, id: `q-${now}-${idx + 1}`, approved: true }));
+    }
+  }
   const weights = {
     brand: 0.1,
     comparison: 0.2,
@@ -839,7 +878,7 @@ Yêu cầu bắt buộc: trả về đúng ${total} phần tử, không thừa k
   ]);
   const validMaxLevels = new Set(['recommended', 'evaluated', 'positioned']);
 
-  return parsed.slice(0, total).map((item, idx) => {
+  const questions = parsed.slice(0, total).map((item, idx) => {
     const category = validCategories.has(item.category)
       ? (item.category as AuditQuestion['category'])
       : 'category';
@@ -860,6 +899,10 @@ Yêu cầu bắt buộc: trả về đúng ${total} phần tử, không thừa k
       approved: true,
     };
   });
+  if (questionsCacheKey && questions.length > 0) {
+    aiCache.setQuestions(questionsCacheKey, questions);
+  }
+  return questions;
 }
 
 export async function translateQuestionsToVietnamese(
@@ -873,7 +916,7 @@ export async function translateQuestionsToVietnamese(
     if (batch.length === 0) continue;
 
     const prompt = `Bạn là biên dịch viên chuyên nghiệp cho báo cáo GEO.
-Dịch các câu hỏi kiểm toán sau sang tiếng Việt tự nhiên, giữ nguyên:
+Dịch các câu hỏi đánh giá sau sang tiếng Việt tự nhiên, giữ nguyên:
 - thuật ngữ chuyên ngành tiếng Anh (GEO, AI, RAG, ERP, schema, v.v.)
 - tên thương hiệu, tên đối thủ và địa danh
 Không thêm giải thích, không đổi ý nghĩa.
@@ -1015,6 +1058,9 @@ export async function collectSingleAIResponse(params: {
   entity?: CollectionEntityContext;
   searchBudget?: number;
   bypassCache?: boolean;
+  // Paid responses are scoped to the audit mode: a High audit must never
+  // reuse answers collected for a Medium/Low audit (and vice versa).
+  auditLevel?: string;
   orgId?: string;
 }): Promise<AIResponseRecord> {
   const {
@@ -1026,6 +1072,7 @@ export async function collectSingleAIResponse(params: {
     entity,
     searchBudget = 2,
     bypassCache = false,
+    auditLevel = 'medium',
     orgId = '',
   } = params;
   const effectiveSearchBudget = Math.max(1, Math.min(2, Math.floor(searchBudget)));
@@ -1033,7 +1080,11 @@ export async function collectSingleAIResponse(params: {
   const baseId = `resp-${question.id}-${platform}-${runIndex}-${Date.now()}`;
   const collectionPrompt = buildCollectionQueryPrompt(question, market, entity);
 
-  // Server-side 24h response cache keyed by platform + unbiased query + websiteUrl + runIndex
+  // Server-side 24h response cache keyed by platform + unbiased query + websiteUrl + runIndex.
+  // The audit mode is part of the key: identical questions asked in different
+  // modes are billed and collected separately, so a mode upgrade always buys
+  // fresh answers instead of reusing a cheaper mode's responses.
+  // (Adding the field rotates the namespace, so pre-existing entries stop matching.)
   const cacheModelTag =
     platform === 'chatgpt'
       ? OPENAI_MODEL
@@ -1046,6 +1097,7 @@ export async function collectSingleAIResponse(params: {
       : process.env.DEEPSEEK_MODEL || DEEPSEEK_SEARCH_MODEL;
   const responseCacheKey = aiCache.hashKey({
     v: 5,
+    auditLevel: auditLevel.trim().toLowerCase(),
     orgId,
     platform,
     modelTag: cacheModelTag,
@@ -2428,7 +2480,7 @@ export async function generateReportBlueprintWithLLM(params: {
   }
 
   const prompt = `Bạn là chuyên gia tư vấn GEO Audit (Generative Engine Optimization).
-Trước khi chạy kiểm toán tốn chi phí, hãy gợi ý cho khách hàng BẢN KHUNG OUTPUT & CHỈ SỐ BÁO CÁO (Report Blueprint) để họ thấy rõ giá trị thực tế sẽ nhận được.
+Trước khi chạy đánh giá tốn chi phí, hãy gợi ý cho khách hàng BẢN KHUNG OUTPUT & CHỈ SỐ BÁO CÁO (Report Blueprint) để họ thấy rõ giá trị thực tế sẽ nhận được.
 
 Thông tin doanh nghiệp:
 - Thương hiệu: ${params.brandName} (${params.websiteUrl})

@@ -13,25 +13,29 @@
 | `server/urlSecurity.ts` | `server/urlSecurity.test.ts` | 2 tests: blocked IP ranges, localhost/private/scheme rejection |
 | `server/aiHelpers.ts` | `server/aiHelpers.test.ts` | 12 tests: Anthropic 404/quota classification, retryDelay parsing, model preference, unbiased Top-10 prompt, fallback blueprint, fallback analysis, Anthropic citation extraction, pause_turn/max_tokens continuation, multi-turn merge, synthesis sanitization |
 | `server/citationResolver.ts` | `server/citationResolver.test.ts` | 4 tests: wrapper detection/tracking cleanup, alive-status matrix, meta-refresh redirect parsing, full resolve/unwrap/sort pipeline |
+| `server/orgStore.ts` | `server/orgStore.test.ts` | 3 tests: normalized unique org slugs, case-insensitive member email + cross-org rejection, Keycloak-sub binding + disabled-member rejection |
+| `server/tenancy.ts` | `server/tenancy.test.ts` | 2 tests: legacy org fallback, cross-org audit access denial |
 
-Total: **58 tests** across 12 files, using Node's built-in test runner via `tsx`.
+Total: **63 tests** across 14 files, using Node's built-in test runner via `tsx`.
 
 ## Commands
 
 ```bash
 npm test
 # equivalent:
-npx tsx --test src/lib/scoring.test.ts src/lib/pdfPagination.test.ts src/lib/auditLevels.test.ts src/lib/reportDepth.test.ts src/lib/retrySelection.test.ts src/lib/siteIdentity.test.ts src/lib/businessType.test.ts src/lib/brands.test.ts src/lib/iab.test.ts server/urlSecurity.test.ts server/aiHelpers.test.ts server/citationResolver.test.ts
+npx tsx --test src/lib/scoring.test.ts src/lib/pdfPagination.test.ts src/lib/auditLevels.test.ts src/lib/reportDepth.test.ts src/lib/retrySelection.test.ts src/lib/siteIdentity.test.ts src/lib/businessType.test.ts src/lib/brands.test.ts src/lib/iab.test.ts server/urlSecurity.test.ts server/aiHelpers.test.ts server/citationResolver.test.ts server/orgStore.test.ts server/tenancy.test.ts
 ```
 
 ## E2E Tests
 
 | Feature | Test | Notes |
 |---|---|---|
-| - | - | No `test/e2e/` suite exists. Manual verification artifacts live in `.aistudio/artifacts/brain/<app-id>/.tempmediaStorage/` (screenshots only). |
+| Keycloak login + tenancy | manual Playwright | Super admin, org admin and member login against the real realm; `/api/me` roles; Twendee member gets 404 for an Acme audit; Acme admin sees only the Acme audit; super admin switches org and sees the Acme audit. |
+| Admin modal | manual Playwright | Header account menu opens the admin modal; org list, member list, create-org/create-user forms render; screenshot `/tmp/opencode/geospot-admin-modal.png`. |
+| Production OIDC | manual Playwright | Public Tailscale URL → Keycloak → callback → app; logout clears the Keycloak session; real accounts `hoands@abc.xyz.com` and `agent.twendee@abc.xyz.com` verified. |
 
 ## Gaps
 
 - No automated tests for `server/store.ts` pipelines, `server/crawler.ts` checks, `server/aiClients.ts` provider fallbacks, or React components.
-- No e2e suite; manual Docker smoke tests covered: health, UI, basic auth, crawl, DeepSeek+Claude dual-platform full pipeline (10/10 success), scoring, synthesis, QA, restart persistence, subpath build (`/geospot/`), and deployment on GCP `agentee-geo-spot` with Tailscale Funnel.
+- No automated `test/e2e/` suite yet; manual Playwright/Docker smoke tests covered health, UI, Keycloak OIDC login/logout, org isolation/IDOR, admin user creation, crawl, DeepSeek+Claude dual-platform full pipeline (10/10 success), scoring, synthesis, QA, restart persistence, and deployment on GCP `agentee-geo-spot` with Tailscale Funnel.
 - `npm test` requires dependencies installed.

@@ -8,6 +8,15 @@ Single Node process:
 - Long-running pipelines are fire-and-forget promises; the UI polls `GET /api/audits/:id` every 1.8s.
 - AI calls happen server-side; the browser only sees audit state and capability booleans.
 
+## Authentication & Tenancy
+
+- Keycloak OIDC (realm `geospot`) via a BFF authorization-code + PKCE flow. Express keeps a signed HttpOnly cookie session (`geospot.sid`); access tokens never reach the browser.
+- `GET /auth/login`, `GET /auth/callback`, `GET /auth/logout`, `GET /api/me`, `POST /api/me/org` live in `server/auth.ts`.
+- `server/orgStore.ts` stores organizations and members in `data/orgs.json`. One user belongs to one organization.
+- Super admin is the Keycloak realm role `super-admin`; org roles (`org_admin`, `org_member`) live in `orgs.json`.
+- Every audit has `org_id`. Legacy audits default to `twendee`. All audit routes derive the active org from the session and return 404 for cross-org IDs.
+- AI cache keys include `orgId`; cache entries are tagged and crash recovery filters by the audit's org.
+
 ## End-to-End Flow
 
 1. **Create** (`POST /api/audits`)
@@ -74,19 +83,21 @@ Single Node process:
 - **Cross-provider fallback**: `callFallbackJsonProvider` tries OpenAI → DeepSeek → Anthropic when Gemini cannot produce JSON.
 - **Pacing**: minimum 1100ms between Gemini dispatches, 250ms for others.
 - **Retry**: only retryable errors (429/5xx/network); honors `retryDelay`; 2 retries max.
-- **Cache**: 24h disk cache keyed by platform/prompt/URL/run and by brand+question+raw response+citations.
+- **Cache**: 24h disk cache keyed by org + platform/prompt/URL/run and by org + brand + question + raw response + citations.
 
 ## Production Deployment
 
 - `npm run build` produces `dist/` (SPA) and `server.js` (esbuild ESM bundle of `server.ts`, external packages).
 - Vite is dynamically imported only in the non-production branch, so the production image does not install it.
-- Runtime dependencies are only `express`, `cheerio`, `@google/genai`, `dotenv`; build/UI packages are devDependencies.
+- Runtime dependencies are `express`, `cheerio`, `@google/genai`, `dotenv`, `openid-client`, `cookie-session`; build/UI packages are devDependencies.
 - `Dockerfile` is multi-stage: `node:24-bookworm-slim`, `npm ci`, build, then a runtime stage with production dependencies only (~316 MB image).
 - `docker-compose.yml` runs `app` + `nginx`; the app is not published directly, only Nginx is.
-- Nginx enforces basic auth, rate limiting (`300r/m`, burst 100), security headers, 600s proxy timeouts for LLM routes, and ACME webroot.
-- Persistent state is `/app/data`; local Compose uses named volume `geospot_data`, GCP uses bind mount `/opt/geospot-data`.
+- Nginx enforces rate limiting (`300r/m`, burst 100), security headers, 600s proxy timeouts for LLM routes, and ACME webroot. App authentication is Keycloak OIDC; the old basic-auth block remains commented for emergency rollback.
+- Persistent state is `/app/data`; local Compose uses named volume `geospot_data`, GCP uses bind mount `/opt/geospot-data` (`audits.json`, `ai-cache.json`, `orgs.json`).
 - Local host port 80 is already used by another service, so local Compose uses `HTTP_PORT=8080` / `HTTPS_PORT=8443`; server defaults remain 80/443.
 - Production deployment is GCP Compute Engine `agentee-geo-spot` (asia-southeast1-b): repo `/opt/geospot`, data `/opt/geospot-data`, Docker Compose, image `ghcr.io/jasontwendee/agentee-geo-spot:latest`, Nginx bound to `127.0.0.1:8080`, public URL via Tailscale Funnel at `https://agentee-geo-spot.tailec308e.ts.net/`.
+- Keycloak 26.8.2 + Postgres run as a separate stack at `/opt/keycloak`, exposed through Tailscale Funnel on port 8443 (`https://agentee-geo-spot.tailec308e.ts.net:8443`). The app reaches Keycloak internally at `http://keycloak:8080` on the shared `geospot_default` network; `KEYCLOAK_INTERNAL_URL` enables the private backchannel while browser redirects use the public issuer.
+- `COOKIE_SECURE=false` is intentional on this host because Tailscale Funnel terminates TLS and forwards HTTP to Nginx; the cookie is still HttpOnly + SameSite and the public path is HTTPS.
 - Build/push via GitHub Actions to GHCR; VM pulls image on boot or via `deploy/gcp/update.sh`.
 - Deploy/backup/TLS instructions: `deploy/README.md`; GCP runbook: `deploy/gcp/README.md`.
 
@@ -95,7 +106,9 @@ Single Node process:
 - `validatePublicUrl` rejects non-http(s), credentials in URL, localhost/.local/.internal, private/reserved IPv4 and IPv6, resolves DNS and checks every address.
 - `safeFetchPublicUrl` validates every redirect hop manually (max 3 by default), with per-request timeout.
 - Citation probes also go through the SSRF guard.
-- The app has no auth or rate limiting; production must be behind Nginx basic auth and HTTPS. Do not publish port 3000.
+- The app requires a valid Keycloak OIDC session for HTML and `/api/*` (except `/api/health` and `/auth/*`). Tenant scoping is enforced server-side from the session, never from client-supplied `org_id`. Do not publish port 3000.
+- Keycloak 26.8.2+ requires the built-in `kc-admin-api` client scope on custom service-account clients; without it Admin API returns 401 even with `manage-users`.
+- Do not trust client `org_id`; audit access checks use `server/tenancy.ts` and return 404 for cross-org IDs.
 
 ## Known Gotchas
 
@@ -110,6 +123,6 @@ Single Node process:
 9. `data/audits.json` currently contains one sample; deleting it causes seed regeneration on next boot.
 10. The repo has no git history, so diff-based incremental indexing is unavailable.
 11. `README.md` is the current quickstart; `HANDOFF.md` is a pre-deployment technical snapshot with a deployment banner.
-12. Docker Compose bind-mounts `deploy/nginx/.htpasswd`; if the file is missing, Docker may create a directory instead. Run `deploy/init.sh` or generate it before `docker compose up`.
+12. Docker Compose still bind-mounts `deploy/nginx/.htpasswd`; it is unused while basic auth is commented out. Keep the file or remove the mount after the OIDC rollout is permanent.
 13. The Vite client bundle is ~1.2MB minified (~360KB gzip); no code splitting yet.
 14. The Docker image excludes `.env` and `data/`; secrets and state come from Compose env and the volume.

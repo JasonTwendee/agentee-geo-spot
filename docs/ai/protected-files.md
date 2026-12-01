@@ -43,5 +43,6 @@
 - Keep failed AI calls out of scoring denominators.
 - Preserve human QA labels when re-analyzing or recomputing scores.
 - Do not let the LLM decide objective name/domain matching; use `detectBrandMention` and `isDomainMatch`.
-- Never publish port 3000 or bypass Nginx basic auth in production.
+- Never publish port 3000 or bypass the Keycloak OIDC session in production.
+- Never trust a client-supplied `org_id`; derive it from the session (`server/auth.ts`).
 - Never bake `.env`, `data/`, or `deploy/nginx/.htpasswd` into the Docker image.

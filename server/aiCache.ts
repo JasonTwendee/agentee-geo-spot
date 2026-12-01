@@ -1,11 +1,19 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AIResponseRecord, ReportBlueprint, ResponseAnalysis } from '../src/types/audit';
+import type {
+  AIResponseRecord,
+  AuditQuestion,
+  ReportBlueprint,
+  ResponseAnalysis,
+} from '../src/types/audit';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const CACHE_FILE = path.join(DATA_DIR, 'ai-cache.json');
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+// Question sets are keyed by crawl + DataForSEO snapshot; DataForSEO itself is
+// cached 7 days, so a 7-day TTL skips redundant LLM generation for unchanged sites.
+export const QUESTIONS_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 // Raised from 500: a single High 3-AI audit holds ~210 responses +
 // ~210 classifications; the old cap evicted paid results mid-week.
 const MAX_ENTRIES = 2000;
@@ -14,10 +22,11 @@ interface CachePayload {
   responses: Record<string, { expiresAt: number; value: AIResponseRecord; orgId?: string }>;
   classifications: Record<string, { expiresAt: number; value: ResponseAnalysis }>;
   blueprints: Record<string, { expiresAt: number; value: ReportBlueprint }>;
+  questions: Record<string, { expiresAt: number; value: AuditQuestion[] }>;
 }
 
 class AICacheStore {
-  private data: CachePayload = { responses: {}, classifications: {}, blueprints: {} };
+  private data: CachePayload = { responses: {}, classifications: {}, blueprints: {}, questions: {} };
   private loaded = false;
 
   private ensureLoaded() {
@@ -31,10 +40,12 @@ class AICacheStore {
           responses: parsed.responses ?? {},
           classifications: parsed.classifications ?? {},
           blueprints: parsed.blueprints ?? {},
+          // Tolerates cache files written before the questions bucket existed.
+          questions: parsed.questions ?? {},
         };
       }
     } catch {
-      this.data = { responses: {}, classifications: {}, blueprints: {} };
+      this.data = { responses: {}, classifications: {}, blueprints: {}, questions: {} };
     }
   }
 
@@ -46,6 +57,7 @@ class AICacheStore {
       this.prune(this.data.responses);
       this.prune(this.data.classifications);
       this.prune(this.data.blueprints);
+      this.prune(this.data.questions);
       fs.writeFileSync(CACHE_FILE, JSON.stringify(this.data), 'utf-8');
     } catch {
       // ignore disk errors
@@ -139,6 +151,26 @@ class AICacheStore {
     this.ensureLoaded();
     this.data.blueprints[key] = {
       expiresAt: Date.now() + CACHE_TTL_MS,
+      value,
+    };
+    this.persist();
+  }
+
+  getQuestions(key: string): AuditQuestion[] | null {
+    this.ensureLoaded();
+    const entry = this.data.questions[key];
+    if (!entry || entry.expiresAt <= Date.now()) {
+      delete this.data.questions[key];
+      return null;
+    }
+    return entry.value;
+  }
+
+  setQuestions(key: string, value: AuditQuestion[], ttlMs = QUESTIONS_CACHE_TTL_MS) {
+    this.ensureLoaded();
+    if (value.length === 0) return;
+    this.data.questions[key] = {
+      expiresAt: Date.now() + ttlMs,
       value,
     };
     this.persist();

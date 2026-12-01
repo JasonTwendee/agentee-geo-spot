@@ -5,6 +5,7 @@ import {
   buildCollectionQueryPrompt,
   buildDeterministicFallbackAnalysis,
   buildDeterministicFallbackBlueprint,
+  buildQuestionsCacheKey,
   extractAnthropicBlocks,
   extractProviderCandidates,
   formatUserFriendlyApiError,
@@ -17,7 +18,12 @@ import {
   sanitizeReportSynthesis,
   shouldContinueAnthropicTurn,
 } from './aiHelpers.ts';
-import type { AIResponseRecord, AuditQuestion, AuditRunConfig } from '../src/types/audit';
+import type {
+  AIResponseRecord,
+  AuditQuestion,
+  AuditRunConfig,
+} from '../src/types/audit';
+import type { QuestionsCacheInput } from './aiHelpers.ts';
 
 test('detects Anthropic 404 model error as non-retryable model-not-found', () => {
   const err = new Error(
@@ -239,4 +245,75 @@ test('sanitizeReportSynthesis coerces object findings and actions to renderable 
   assert.equal(result.strengths[0], 'Điểm mạnh');
   assert.equal(result.action_plan[0].title, 'Việc 1');
   assert.equal(result.action_plan[0].category, 'technical');
+});
+
+test('buildQuestionsCacheKey is deterministic and order-insensitive for lists', () => {
+  const base: QuestionsCacheInput = {
+    level: 'medium',
+    websiteUrl: 'https://lisanguyenbeauty.com.my',
+    brandName: 'Lisa Nguyen Beauty',
+    brandAliases: ['Lisa Beauty', 'Lisa Nguyen'],
+    market: 'Malaysia - English',
+    industry: 'Nail Salon',
+    competitors: ['Mine Nail Artisan', 'Pink Palette Nail Spa'],
+    total: 25,
+    siteContext: 'gel manicures pedicures nail art Skudai Johor',
+    localBusiness: {
+      name: 'Lisa Nguyen Beauty',
+      rating: 5,
+      reviews_count: 350,
+      category: 'Nail salon',
+      address: 'Skudai, Johor',
+    },
+  };
+  const shuffled: QuestionsCacheInput = {
+    ...base,
+    brandAliases: ['Lisa Nguyen', 'Lisa Beauty'],
+    competitors: ['Pink Palette Nail Spa', 'Mine Nail Artisan'],
+    websiteUrl: 'HTTPS://lisanguyenbeauty.com.my',
+  };
+  assert.equal(buildQuestionsCacheKey(base), buildQuestionsCacheKey(shuffled));
+});
+
+test('buildQuestionsCacheKey misses on changed brand, context, count or GBP data', () => {
+  const base: QuestionsCacheInput = {
+    level: 'medium',
+    websiteUrl: 'https://lisanguyenbeauty.com.my',
+    brandName: 'Lisa Nguyen Beauty',
+    brandAliases: [],
+    market: 'Malaysia - English',
+    industry: 'Nail Salon',
+    competitors: [],
+    total: 25,
+    siteContext: 'gel manicures pedicures',
+    localBusiness: { name: 'Lisa Nguyen Beauty', rating: 5, reviews_count: 350 },
+  };
+  const key = buildQuestionsCacheKey(base);
+  assert.equal(key.length, 64);
+  assert.notEqual(
+    key,
+    buildQuestionsCacheKey({ ...base, brandName: 'Other Salon' })
+  );
+  assert.notEqual(
+    key,
+    buildQuestionsCacheKey({ ...base, siteContext: 'hair spa facial' })
+  );
+  assert.notEqual(key, buildQuestionsCacheKey({ ...base, total: 10 }));
+  // Same question count but different mode must still miss: a High audit
+  // must never reuse a Medium question set.
+  assert.notEqual(key, buildQuestionsCacheKey({ ...base, level: 'high' }));
+  assert.notEqual(
+    key,
+    buildQuestionsCacheKey({
+      ...base,
+      localBusiness: { name: 'Lisa Nguyen Beauty', rating: 5, reviews_count: 351 },
+    })
+  );
+  // Trailing crawl noise past the 2200-char prompt window must not bust the key.
+  const longContext = 'nail salon skudai johor gel manicure '.repeat(80); // >2200 chars
+  assert.ok(longContext.length > 2200);
+  assert.equal(
+    buildQuestionsCacheKey({ ...base, siteContext: longContext }),
+    buildQuestionsCacheKey({ ...base, siteContext: longContext + 'NOISE '.repeat(500) })
+  );
 });

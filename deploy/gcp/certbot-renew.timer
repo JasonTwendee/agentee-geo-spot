@@ -1,0 +1,14 @@
+[Unit]
+Description=Daily Let's Encrypt renewal check for GEOSpot
+
+# VM stops 19:00-09:00, so the afternoon slot is the live one;
+# Persistent=true covers the morning slot at 09:00 boot when missed.
+[Timer]
+OnCalendar=*-*-* 03:17:00
+OnCalendar=*-*-* 15:17:00
+RandomizedDelaySec=30m
+Persistent=true
+Unit=certbot-renew.service
+
+[Install]
+WantedBy=timers.target

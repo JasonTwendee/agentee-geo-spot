@@ -18,22 +18,23 @@ High-level AI-readable map of the Agentee GEOSpot "GEO Audit" app.
 - Build command: `npm run build` (`vite build` + `esbuild` server bundle).
 - Verify command: `npm run verify` (lint + test + build).
 - Smoke command: `npm run dev` then `GET http://localhost:3000/api/health`.
-- Deployment: `Dockerfile` + `docker-compose.yml` + Nginx basic auth, Node 24 runtime.
+- Deployment: `Dockerfile` + `docker-compose.yml` + Nginx + Keycloak OIDC, Node 24 runtime.
 - Runtime prerequisites: Node 24 for production (Node 22+ minimum for Gemini SDK), dependencies installed, at least one AI API key.
-- Current local state: `node_modules/`, `dist/`, `server.js`, and a local `.env` exist; `.env` is untracked. Not a git repository.
+- Current local state: `node_modules/`, `dist/`, `server.js`, and a local `.env` exist; `.env` is untracked. GitHub repo: `JasonTwendee/agentee-geo-spot` (public).
 
 ## Key Areas
 
 | Area | Path | Responsibility |
 |---|---|---|
-| API entrypoint | `server.ts` | Express routes, background pipeline kickoff, JSON error handling, Vite/static host |
-| Orchestration | `server/store.ts` | `AuditStore` (JSON persistence), crawl→questions and collect→analyze→report pipelines, QA labels |
+| API entrypoint | `server.ts` | Express routes, auth/org guards, background pipeline kickoff, JSON error handling, Vite/static host |
+| Orchestration | `server/store.ts` | `AuditStore` (JSON persistence, `org_id` scoping), crawl→questions and collect→analyze→report pipelines, QA labels |
+| Auth / tenancy | `server/auth.ts`, `server/orgStore.ts`, `server/keycloakAdmin.ts`, `server/tenancy.ts` | Keycloak OIDC BFF, signed session, org/member JSON store, Admin API user provisioning, cross-org access checks |
 | Crawl + D1–D6 | `server/crawler.ts` | robots.txt/sitemap discovery, bot-UA HTML crawl, brand-type-aware rule-based technical scoring (100 pts; local vs B2B platforms) |
 | Business type | `src/lib/businessType.ts` | `inferBusinessType`, category guidance (local_service, b2b_software, ecommerce, saas…) used by crawler + synthesis |
 | DataForSEO local profile | `server/dataForSeo.ts` | Google Maps live SERP for local brands (rating, reviews, address, phone, place_id); `$0.002`/call, 7-day cache, B2B skip |
 | AI providers | `server/aiClients.ts` | Question generation, 4-platform collection, classification, synthesis, blueprint |
 | AI helpers | `server/aiHelpers.ts` | Model selection, retry classification, prompts, deterministic fallbacks, Anthropic block parsing |
-| AI cache | `server/aiCache.ts` | 24h disk cache in `data/ai-cache.json` (responses, classifications, blueprints) |
+| AI cache | `server/aiCache.ts` | 24h disk cache in `data/ai-cache.json` (responses, classifications, blueprints), namespaced by `orgId` |
 | Citations | `server/citationResolver.ts` | Redirect unwrapping, tracking-param cleanup, HTTP liveness probes |
 | URL security | `server/urlSecurity.ts` | SSRF guard (`validatePublicUrl`, `safeFetchPublicUrl`) |
 | Seed data | `server/seedData.ts` | Built-in Twendee sample audit, used only when `data/audits.json` is absent/empty |
@@ -42,9 +43,9 @@ High-level AI-readable map of the Agentee GEOSpot "GEO Audit" app.
 | PDF export | `src/lib/pdfExport.ts`, `src/lib/pdfPagination.ts` | Client-side DOM→canvas→A4 PDF with smart page slicing |
 | UI shell | `src/App.tsx` | Audit list, 1.8s polling, brand progress + 5 audit tabs + report, all API actions |
 | UI tabs | `src/components/*.tsx` | Brand sidebar + progress, new-audit modal, pipeline banner, overview, technical, questions, evidence/QA, action plan, report |
-| Persistence | `data/audits.json`, `data/ai-cache.json` | File-based state, no database |
+| Persistence | `data/audits.json`, `data/ai-cache.json`, `data/orgs.json` | File-based app state; Keycloak has its own Postgres |
 | Docker image | `Dockerfile`, `.dockerignore` | Node 24 multi-stage build; runs `node server.js`; data volume at `/app/data` |
-| Deployment stack | `docker-compose.yml`, `deploy/` | App + Nginx basic auth; TLS-ready; healthcheck |
+| Deployment stack | `docker-compose.yml`, `deploy/` | App + Nginx; Keycloak + Postgres at `/opt/keycloak`; TLS-ready; healthcheck |
 | Static assets | `public/assets/aistudio/`, `.aistudio/artifacts/` | AI Studio images, spec copy, verification screenshots |
 
 ## Main Workflows
@@ -61,12 +62,12 @@ High-level AI-readable map of the Agentee GEOSpot "GEO Audit" app.
 | Synthesize + report | `synthesizeActionPlanWithLLM` → `ReportPdfTab` | Mode-aware depth from `reportDepth.ts`: Low snapshot/Top3/3 actions/no appendix (3–4 pages); Medium Top5/10 recommendations/appendix (7–9); High Top10/full evidence/category insights (10–14); A4 PDF/JSON export |
 | Human QA | `EvidenceQATab` → `POST /api/audits/:id/qa` | Stores human labels, recomputes agreements and all scores |
 | Re-analyze / re-synthesize | `POST /reanalyze`, `POST /synthesize`, `POST /technical/recrawl` | Reuse stored raw responses to avoid new AI search costs; technical recrawl keeps questions/responses and only refreshes checks/scores/synthesis |
-| Production deploy | `Dockerfile` → `docker-compose.yml` → Nginx | `docker compose up -d --build`; basic auth at Nginx; `geospot_data` volume for JSON state |
+| Production deploy | `Dockerfile` → `docker-compose.yml` → Nginx → Keycloak | GitHub Actions builds GHCR; VM pulls on boot; Keycloak OIDC at 8443; `geospot_data` volume for JSON state |
 
 ## Runtime Model
 
 - Single Node process hosts API and SPA; dev uses Vite middleware, production serves `dist/`.
-- In production the server is the esbuild bundle `server.js`; Nginx terminates HTTP(S), enforces basic auth, and proxies to the app container.
+- In production the server is the esbuild bundle `server.js`; Nginx proxies to the app container and Keycloak handles authentication. Tailscale Funnel terminates public TLS.
 - Pipelines are **in-memory** (`void execute...`) but partial responses/progress are persisted to `data/audits.json`; `resumeStaleAudits()` auto-resumes collecting/analyzing/scoring/reporting audits after restart and recovers paid responses from cache.
 - Frontend polls `GET /api/audits/:id` every 1800 ms while status is running.
 - `AuditStore` loads `data/audits.json` on boot; if the file is missing/empty it seeds the Twendee sample and persists it.
@@ -77,7 +78,9 @@ High-level AI-readable map of the Agentee GEOSpot "GEO Audit" app.
 - Every user-supplied URL must pass `validatePublicUrl` / `safeFetchPublicUrl` before fetch (blocks localhost, private ranges, metadata IPs, DNS rebinding checks per redirect hop).
 - API keys are never hardcoded or sent to the client; only boolean capabilities are exposed via `/api/health`.
 - Unknown `/api/*` routes and API errors must return JSON, never HTML.
-- The app has no authentication or rate limiting of its own. Production must sit behind Nginx basic auth (provided) and should use HTTPS.
+- The app enforces Keycloak OIDC sessions and org-scoped authorization for all `/api/*` routes except `/api/health` and `/auth/*`. Nginx still provides rate limiting and security headers.
+- Cross-org IDs return 404; never trust a client-supplied `org_id`.
+- Keycloak 26.8.2+ custom service-account clients need the `kc-admin-api` client scope.
 - `.env`, `deploy/nginx/.htpasswd`, and `deploy/nginx/.initial-password` are secrets; never add them to the image or repository.
 
 ## Lookup Strategy

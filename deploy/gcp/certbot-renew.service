@@ -1,0 +1,8 @@
+[Unit]
+Description=Renew Let's Encrypt certificates for GEOSpot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/certbot renew --quiet --deploy-hook /opt/geospot/deploy/gcp/reload-nginx-cert.sh

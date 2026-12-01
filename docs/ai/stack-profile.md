@@ -18,10 +18,10 @@ Agentee GEOSpot — a GEO (Generative Engine Optimization) audit tool. Input: we
 | Language | TypeScript | ^7.0.2 | `tsc --noEmit` only |
 | Crawler | cheerio | ^1.2.0 | Server-side HTML parsing |
 | PDF | jspdf + html2canvas-pro | ^4.2.1 / ^2.6.4 | Client-side raster PDF |
-| Tests | node:test via tsx | - | 58 tests in 12 files |
-| Runtime deps in production | express, cheerio, @google/genai, dotenv | - | Build/UI packages are devDependencies |
-| Edge proxy | Nginx | stable-alpine | Basic auth, rate limit, reverse proxy, TLS-ready |
-| Packaging | Docker Compose | - | `app` + `nginx` + named data volume; image ~316 MB |
+| Tests | node:test via tsx | - | 63 tests in 14 files |
+| Runtime deps in production | express, cheerio, @google/genai, dotenv, openid-client, cookie-session | - | Build/UI packages are devDependencies |
+| Edge proxy | Nginx | stable-alpine | Rate limit, reverse proxy, TLS-ready; app auth is Keycloak OIDC |
+| Packaging | Docker Compose | - | `app` + `nginx` + named data volume; image ~316 MB; Keycloak is a separate stack |
 
 ## External Services
 
@@ -57,22 +57,24 @@ Production: `npm run build` → `NODE_ENV=production node server.js`. Docker doe
 - `metadata.json` — AI Studio app metadata.
 - `index.html` — Vietnamese SPA shell, fonts, SEO tags.
 - `Dockerfile`, `.dockerignore`, `docker-compose.yml` — production image and stack.
-- `deploy/nginx/geospot.conf` — basic auth, proxy, rate limit, TLS blocks.
+- `deploy/nginx/geospot.conf` — proxy, rate limit, TLS blocks; legacy basic-auth block is commented.
 - `deploy/README.md` — deploy, backup, TLS, security checklist.
 - `.nvmrc` — Node 24.
 
 ## Persistence
 
-- `data/audits.json` — entire audit state (JSON array), written on every mutation.
-- `data/ai-cache.json` — 24h AI response/classification/blueprint cache.
+- `data/audits.json` — entire audit state (JSON array), written on every mutation; each run has `org_id`.
+- `data/ai-cache.json` — 24h AI response/classification/blueprint cache, namespaced by `orgId`.
+- `data/orgs.json` — organizations and members (one user = one org).
 - Docker uses the named volume `geospot_data` mounted at `/app/data`.
-- No database, no migrations, no app-level auth, no multi-process locking.
+- App data remains file-based (no app database); Keycloak uses its own Postgres stack at `/opt/keycloak`.
+- No multi-process locking; run one app instance.
 
 ## Local Environment Facts
 
 - Dependencies installed; `dist/` and `server.js` built.
 - Local `.env` exists (untracked, 600); only `ANTHROPIC_API_KEY` is active. DeepSeek was disabled after `402 Insufficient Balance`; OpenAI has no credits; Gemini absent.
-- Docker stack is built by GitHub Actions into GHCR and runs on GCP `agentee-geo-spot`; public HTTPS via Tailscale Funnel at `https://agentee-geo-spot.tailec308e.ts.net/`. Data on `/opt/geospot-data`; systemd + Docker restart policies.
+- Docker stack is built by GitHub Actions into GHCR and runs on GCP `agentee-geo-spot`; public HTTPS via Tailscale Funnel at `https://agentee-geo-spot.tailec308e.ts.net/`. Keycloak runs at `https://agentee-geo-spot.tailec308e.ts.net:8443/`. Data on `/opt/geospot-data`; systemd + Docker restart policies.
 - GitHub repo: `JasonTwendee/agentee-geo-spot` (public).
 - `bun.lock` exists but `bun` is not installed; use npm.
 - Full reference docs live in the parent folder (`GEOSpot_MVP_GEO-Audit.md`, `HANDOFF.md`, PDFs).

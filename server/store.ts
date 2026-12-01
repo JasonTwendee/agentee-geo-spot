@@ -140,7 +140,7 @@ class AuditStore {
       org_id: orgId || process.env.DEFAULT_ORG_ID?.trim() || 'twendee',
       config,
       status: 'created',
-      progress_message: 'Đã khởi tạo phiên kiểm toán mới.',
+      progress_message: 'Đã khởi tạo phiên đánh giá mới.',
       created_at: now,
       updated_at: now,
       blueprint,
@@ -308,7 +308,7 @@ export async function executeCrawlAndQuestionsPipeline(auditId: string): Promise
 
 export async function translateAuditContent(auditId: string): Promise<AuditRun> {
   const run = auditStore.get(auditId);
-  if (!run) throw new Error('Không tìm thấy phiên kiểm toán.');
+  if (!run) throw new Error('Không tìm thấy phiên đánh giá.');
 
   const texts: string[] = [];
   const add = (text?: string) => {
@@ -385,7 +385,7 @@ export async function translateAuditContent(auditId: string): Promise<AuditRun> 
 
 export async function recrawlTechnicalAndResynthesize(auditId: string): Promise<AuditRun> {
   const run = auditStore.get(auditId);
-  if (!run) throw new Error('Không tìm thấy phiên kiểm toán.');
+  if (!run) throw new Error('Không tìm thấy phiên đánh giá.');
 
   const technical = await crawlAndAuditWebsite({
     websiteUrl: run.config.website_url,
@@ -420,7 +420,7 @@ export async function recrawlTechnicalAndResynthesize(auditId: string): Promise<
     if (scores) r.scores = scores;
     r.progress_message = 'Đang Việt hóa nội dung & tổng hợp lại báo cáo...';
   });
-  if (!prepared) throw new Error('Không thể cập nhật phiên kiểm toán.');
+  if (!prepared) throw new Error('Không thể cập nhật phiên đánh giá.');
 
   await translateAuditContent(auditId);
   const refreshed = auditStore.get(auditId)!;
@@ -444,19 +444,23 @@ export async function recrawlTechnicalAndResynthesize(auditId: string): Promise<
     if (synthesis) r.synthesis = synthesis;
     r.progress_message = 'Đã cập nhật kỹ thuật, Việt hóa nội dung và tổng hợp lại báo cáo.';
   });
-  if (!updated) throw new Error('Không thể cập nhật phiên kiểm toán.');
+  if (!updated) throw new Error('Không thể cập nhật phiên đánh giá.');
   return updated;
 }
 
 export async function executeRegenerateQuestions(auditId: string): Promise<AuditQuestion[]> {
   const run = auditStore.get(auditId);
-  if (!run) throw new Error('Không tìm thấy phiên kiểm toán.');
+  if (!run) throw new Error('Không tìm thấy phiên đánh giá.');
 
-  const questions = await generateQuestionsWithLLM({
-    config: run.config,
-    siteContext: run.technical?.site_context_summary || run.config.industry,
-    localBusiness: run.technical?.local_business,
-  });
+  // Explicit user intent for fresh questions: never serve the 7-day cache here.
+  const questions = await generateQuestionsWithLLM(
+    {
+      config: run.config,
+      siteContext: run.technical?.site_context_summary || run.config.industry,
+      localBusiness: run.technical?.local_business,
+    },
+    { useCache: false }
+  );
 
   auditStore.update(auditId, (r) => {
     r.questions = questions;
@@ -599,6 +603,7 @@ export async function executeCollectAnalyzeAndReportPipeline(
         entity: collectionEntity,
         searchBudget: getSearchBudget(resolvedLevel),
         bypassCache: Boolean(options.fresh),
+        auditLevel: resolvedLevel,
         orgId: run.org_id,
       });
       collectedResponses.push(resp);
@@ -709,6 +714,7 @@ export async function executeCollectAnalyzeAndReportPipeline(
           entity: collectionEntity,
           searchBudget: getSearchBudget(resolvedLevel),
           bypassCache: Boolean(options.fresh),
+          auditLevel: resolvedLevel,
           orgId: run.org_id,
         });
         collectedResponses.push(resp);
