@@ -182,9 +182,8 @@ export function IabPanel({ audit, brand, variant = 'overview' }: IabPanelProps) 
             <Metric label="Sắc thái" value={fmt(portrayal.sentimentScore, '/100')} danger={portrayal.sentimentScore < 40} />
             <Metric label="Tín hiệu tiêu cực" value={fmt(portrayal.negativeRate)} danger={portrayal.negativeRate > 50} />
             <Metric
-              label="Tích cực / tiêu cực"
-              value={`${portrayal.positive} / ${portrayal.negative}`}
-              danger={portrayal.negative > portrayal.positive}
+              label="Trung tính / hỗn hợp"
+              value={`${portrayal.neutral} / ${portrayal.mixed}`}
             />
             <Metric label="Rủi ro nêu sai" value="Chưa đo" note="cần QA thủ công" />
           </OverviewCard>
@@ -305,9 +304,8 @@ export function IabPanel({ audit, brand, variant = 'overview' }: IabPanelProps) 
             danger={portrayal.negativeRate > 50}
           />
           <ReportMetric
-            label="Tích cực / tiêu cực"
-            value={`${portrayal.positive} / ${portrayal.negative}`}
-            danger={portrayal.negative > portrayal.positive}
+            label="Trung tính / hỗn hợp"
+            value={`${portrayal.neutral} / ${portrayal.mixed}`}
           />
           <ReportMetric label="Rủi ro nêu sai" value="Chưa đo" />
         </ReportCard>

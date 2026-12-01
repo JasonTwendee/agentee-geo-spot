@@ -55,7 +55,8 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
   const showAppendix = includeAppendix && appendixEnabled;
   const hasTechnicalSection = Boolean(technical) && depth.showTechnicalSection;
   const insightNumber = depth.showIab ? '1.3' : '1.2';
-  const aiVisibilityNumber = hasTechnicalSection ? '3' : '2';
+  const aiVisibilityNumber = '2';
+  const technicalNumber = '3';
   const competitorNumber = hasTechnicalSection ? '4' : '3';
   const actionNumber = hasTechnicalSection ? '5' : '4';
   const methodologyNumber = hasTechnicalSection ? '6' : '5';
@@ -576,105 +577,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
           )}
         </section>
 
-        {/* Section 2: Technical Readiness D1-D6 */}
-        {technical && hasTechnicalSection && (
-          <section className="space-y-3">
-            <div className="space-y-3" data-pdf-keep>
-              <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
-                2. Điểm kỹ thuật AI ({technical.total_score.toFixed(1)}/100)
-              </h2>
-              <svg
-              viewBox="0 0 640 176"
-              className="w-full rounded border border-slate-200 bg-slate-50/50 p-2"
-              role="img"
-              aria-label="Biểu đồ điểm kỹ thuật 6 nhóm D1 đến D6"
-            >
-              {technical.dimensions.map((d, idx) => {
-                const y = 10 + idx * 27;
-                const barWidth = Math.max(4, (d.percentage / 100) * 340);
-                return (
-                  <g key={d.code}>
-                    <text x="8" y={y + 13} fontSize="11" fill="#334155" fontFamily="sans-serif">
-                      {d.code} · {technicalDimensionShortLabel(d.code, d.name)}
-                    </text>
-                    <rect x="220" y={y + 2} width="340" height="13" rx="2" fill="#e2e8f0" />
-                    <rect
-                      x="220"
-                      y={y + 2}
-                      width={barWidth}
-                      height="13"
-                      rx="2"
-                      fill={
-                        d.percentage >= 70 ? '#059669' : d.percentage >= 45 ? '#1d4ed8' : '#d97706'
-                      }
-                    />
-                    <text
-                      x="570"
-                      y={y + 13}
-                      fontSize="11"
-                      fontWeight="600"
-                      fill="#0f172a"
-                      fontFamily="monospace"
-                    >
-                      {d.score}/{d.max_score}
-                    </text>
-                  </g>
-                );
-              })}
-              </svg>
-            </div>
-
-            {depth.showTechnicalChecks && (
-            <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
-                  <th className="px-2.5 py-2 font-semibold">Mã</th>
-                  <th className="px-2.5 py-2 font-semibold">Tiêu chí kiểm tra</th>
-                  <th className="px-2.5 py-2 font-semibold">Trạng thái</th>
-                  <th className="px-2.5 py-2 text-right font-semibold">Điểm</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {technical.checks.map((c) => (
-                  <tr key={c.id}>
-                    <td className="px-2.5 py-1.5 font-mono font-semibold text-slate-700">{c.id}</td>
-                    <td className="px-2.5 py-1.5">
-                      <div className="font-medium text-slate-900">{plainTechReason(c)}</div>
-                      {c.evidence_excerpt && (
-                        <div className="text-[10px] text-slate-600">
-                          {friendlyCopy(c.evidence_excerpt)}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-2.5 py-1.5 whitespace-nowrap font-semibold">
-                      <span
-                        className={
-                          c.result === 'pass'
-                            ? 'text-emerald-700'
-                            : c.result === 'partial'
-                            ? 'text-amber-700'
-                            : 'text-red-700'
-                        }
-                      >
-                        {c.result === 'pass'
-                          ? 'Đạt'
-                          : c.result === 'partial'
-                          ? 'Một phần'
-                          : 'Chưa đạt'}
-                      </span>
-                    </td>
-                    <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">
-                      {c.score}/{c.max_score}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            )}
-          </section>
-        )}
-
-        {/* Section 3: AI Visibility Funnel + Top 3/5/10 */}
+        {/* Section 2: AI Visibility Funnel + Top 3/5/10 */}
         {scores && (
           <section className="space-y-3 print-avoid-break" data-pdf-keep>
             <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
@@ -793,6 +696,104 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                 ))}
               </tbody>
             </table>
+          </section>
+        )}
+
+        {/* Section 3: Technical Readiness D1-D6 */}
+        {technical && hasTechnicalSection && (
+          <section className="space-y-3">
+            <div className="space-y-3" data-pdf-keep>
+              <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
+                {technicalNumber}. Điểm kỹ thuật AI ({technical.total_score.toFixed(1)}/100)
+              </h2>
+              <svg
+              viewBox="0 0 640 176"
+              className="w-full rounded border border-slate-200 bg-slate-50/50 p-2"
+              role="img"
+              aria-label="Biểu đồ điểm kỹ thuật 6 nhóm D1 đến D6"
+            >
+              {technical.dimensions.map((d, idx) => {
+                const y = 10 + idx * 27;
+                const barWidth = Math.max(4, (d.percentage / 100) * 340);
+                return (
+                  <g key={d.code}>
+                    <text x="8" y={y + 13} fontSize="11" fill="#334155" fontFamily="sans-serif">
+                      {d.code} · {technicalDimensionShortLabel(d.code, d.name)}
+                    </text>
+                    <rect x="220" y={y + 2} width="340" height="13" rx="2" fill="#e2e8f0" />
+                    <rect
+                      x="220"
+                      y={y + 2}
+                      width={barWidth}
+                      height="13"
+                      rx="2"
+                      fill={
+                        d.percentage >= 70 ? '#059669' : d.percentage >= 45 ? '#1d4ed8' : '#d97706'
+                      }
+                    />
+                    <text
+                      x="570"
+                      y={y + 13}
+                      fontSize="11"
+                      fontWeight="600"
+                      fill="#0f172a"
+                      fontFamily="monospace"
+                    >
+                      {d.score}/{d.max_score}
+                    </text>
+                  </g>
+                );
+              })}
+              </svg>
+            </div>
+
+            {depth.showTechnicalChecks && (
+            <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
+                  <th className="px-2.5 py-2 font-semibold">Mã</th>
+                  <th className="px-2.5 py-2 font-semibold">Tiêu chí kiểm tra</th>
+                  <th className="px-2.5 py-2 font-semibold">Trạng thái</th>
+                  <th className="px-2.5 py-2 text-right font-semibold">Điểm</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {technical.checks.map((c) => (
+                  <tr key={c.id}>
+                    <td className="px-2.5 py-1.5 font-mono font-semibold text-slate-700">{c.id}</td>
+                    <td className="px-2.5 py-1.5">
+                      <div className="font-medium text-slate-900">{plainTechReason(c)}</div>
+                      {c.evidence_excerpt && (
+                        <div className="text-[10px] text-slate-600">
+                          {friendlyCopy(c.evidence_excerpt)}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-2.5 py-1.5 whitespace-nowrap font-semibold">
+                      <span
+                        className={
+                          c.result === 'pass'
+                            ? 'text-emerald-700'
+                            : c.result === 'partial'
+                            ? 'text-amber-700'
+                            : 'text-red-700'
+                        }
+                      >
+                        {c.result === 'pass'
+                          ? 'Đạt'
+                          : c.result === 'partial'
+                          ? 'Một phần'
+                          : 'Chưa đạt'}
+                      </span>
+                    </td>
+                    <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">
+                      {c.score}/{c.max_score}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            )}
           </section>
         )}
 
