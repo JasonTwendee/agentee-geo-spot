@@ -810,12 +810,12 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
             <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
-                  <th className="px-2.5 py-2 font-semibold">Thương hiệu / Đối thủ</th>
-                  <th className="px-2 py-2 text-right font-semibold">Được nhắc tới</th>
-                  <th className="px-2 py-2 text-right font-semibold">Được gợi ý</th>
-                  <th className="px-2 py-2 text-right font-semibold">Khi bạn không được chọn</th>
-                  <th className="px-2 py-2 text-right font-semibold">Vị trí TB</th>
-                  <th className="px-2.5 py-2 text-right font-semibold">Tỷ lệ xuất hiện</th>
+                  <th className="px-2.5 py-1.5 font-semibold">Thương hiệu / Đối thủ</th>
+                  <th className="px-2 py-1.5 text-right font-semibold">Được nhắc tới</th>
+                  <th className="px-2 py-1.5 text-right font-semibold">Được gợi ý</th>
+                  <th className="px-2 py-1.5 text-right font-semibold">Khi không được chọn</th>
+                  <th className="px-2 py-1.5 text-right font-semibold">Vị trí TB</th>
+                  <th className="px-2.5 py-1.5 text-right font-semibold">Tỷ lệ xuất hiện</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -824,19 +824,19 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                     key={comp.normalized_key}
                     className={comp.is_self ? 'bg-blue-50/80 font-semibold' : ''}
                   >
-                    <td className="px-2.5 py-2 font-medium text-slate-900">
+                    <td className="px-2.5 py-1.5 font-medium text-slate-900">
                       {comp.name}
                       {comp.is_self ? ' (Thương hiệu của bạn)' : ''}
                     </td>
-                    <td className="px-2 py-2 text-right font-mono">{comp.mentions}</td>
-                    <td className="px-2 py-2 text-right font-mono">{comp.recommendations}</td>
-                    <td className="px-2 py-2 text-right font-mono">
+                    <td className="px-2 py-1.5 text-right font-mono">{comp.mentions}</td>
+                    <td className="px-2 py-1.5 text-right font-mono">{comp.recommendations}</td>
+                    <td className="px-2 py-1.5 text-right font-mono">
                       {comp.is_self ? '—' : `${(comp.win_rate ?? 0).toFixed(1)}%`}
                     </td>
-                    <td className="px-2 py-2 text-right font-mono">
+                    <td className="px-2 py-1.5 text-right font-mono">
                       {comp.avg_position !== null ? `#${comp.avg_position.toFixed(1)}` : '—'}
                     </td>
-                    <td className="px-2.5 py-2 text-right">
+                    <td className="px-2.5 py-1.5 text-right">
                       <div className="font-mono">{comp.share_of_mentions.toFixed(1)}%</div>
                       <div className="ml-auto mt-1 h-1 w-16 overflow-hidden rounded-full bg-slate-200">
                         <div
@@ -854,9 +854,8 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               </tbody>
             </table>
             <p className="text-[9px] leading-relaxed text-slate-500">
-              “Khi bạn không được chọn” = đối thủ xuất hiện trong câu trả lời mà{' '}
-              {config.brand_name} không được gợi ý hoặc không vào Top 3. Chỉ số này khác “AI chọn
-              đối thủ thay bạn” (AI không nhắc tới thương hiệu).
+              “Khi không được chọn” = đối thủ xuất hiện khi {config.brand_name} không được gợi ý
+              hoặc không vào Top 3; khác “AI chọn đối thủ thay bạn” (không nhắc tới bạn).
             </p>
             </div>
 
