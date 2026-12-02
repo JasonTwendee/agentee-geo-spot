@@ -5,6 +5,8 @@ const REPLACEMENTS: Array<[RegExp, string]> = [
 
   [/\bcase studies\b/gi, 'nghiên cứu điển hình'],
   [/\bcase study\b/gi, 'nghiên cứu điển hình'],
+  [/\bnhắc tới tới\b/gi, 'nhắc tới'],
+  [/\bđược nhắc tới tới\b/gi, 'được nhắc tới'],
 
   [/\bBranded\b/gi, 'Người dùng đã biết đến thương hiệu'],
   [/\bUnbranded\b/gi, 'Người dùng chưa biết đến thương hiệu'],
