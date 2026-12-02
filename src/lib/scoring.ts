@@ -83,7 +83,11 @@ export function buildGeoVerdict(input: {
     return 'AI chỉ nhắc tới bạn khi người dùng đã biết đến thương hiệu. Khi người dùng chưa biết đến thương hiệu, AI gần như không gợi ý.';
   }
 
-  if (mentionedRate >= 70 && recommendedRate < 30) {
+  const mentionRecommendationGap = mentionedRate - recommendedRate;
+  if (
+    mentionedRate >= 70 &&
+    (recommendedRate < 30 || mentionRecommendationGap >= 35)
+  ) {
     return `AI biết tới bạn nhưng chưa chọn bạn: thương hiệu được nhắc tới trong ${mentionedRate.toFixed(
       0
     )}% câu trả lời nhưng chỉ được gợi ý trong ${recommendedRate.toFixed(0)}%.`;

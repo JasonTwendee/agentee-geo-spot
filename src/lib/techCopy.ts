@@ -20,7 +20,7 @@ const PLAIN_TECH_REASONS: Record<string, string> = {
   'D4-1': 'Số liệu cụ thể trong nội dung',
   'D4-2': 'Trích dẫn nguồn tham khảo bên ngoài',
   'D4-3': 'Ý kiến chuyên gia hoặc lãnh đạo',
-  'D4-4': 'Case study hoặc bằng chứng thực tế',
+  'D4-4': 'Nghiên cứu điển hình hoặc bằng chứng thực tế',
   'D5-1': 'Hồ sơ doanh nghiệp và liên kết chính thức',
   'D5-2': 'Hiện diện trên LinkedIn, Wikipedia hoặc nền tảng đánh giá',
   'D5-3': 'Mô tả thương hiệu nhất quán trên website',

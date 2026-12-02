@@ -801,15 +801,10 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
         {/* Section 4: Brand vs Competitors */}
         {scores && (
           <section className="space-y-3">
+            <div className="space-y-3" data-pdf-keep>
             <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
               {competitorNumber}. So sánh Thương hiệu & Đối thủ
             </h2>
-            <CompetitorAnalysisCard
-              scores={scores}
-              analysis={synthesis?.competitor_analysis}
-              variant="report"
-              compact={audit.config.audit_level === 'low'}
-            />
             <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
@@ -852,6 +847,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                 ))}
               </tbody>
             </table>
+            </div>
 
             {depth.showCompetitorAttributes && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-[11px]" data-pdf-keep>
@@ -873,6 +869,12 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               </div>
             </div>
             )}
+            <CompetitorAnalysisCard
+              scores={scores}
+              analysis={synthesis?.competitor_analysis}
+              variant="report"
+              compact={audit.config.audit_level === 'low'}
+            />
           </section>
         )}
 

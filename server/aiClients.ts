@@ -2309,6 +2309,7 @@ ${failedTechChecks
 
 Quy tắc bắt buộc khi viết:
 - Viết cho người không chuyên: câu ngắn, giải thích bằng ngôn ngữ thường. Không dùng mã D1–D6 trong executive_summary, top_findings, weaknesses, competitor_analysis. Nếu cần bằng chứng kỹ thuật, để ở cuối câu trong ngoặc, ví dụ "(Chi tiết kỹ thuật: phần D3 đạt 0/4 — thiếu dữ liệu đánh giá/dịch vụ)."
+- Khi gọi tên mức điểm, dùng đúng thang: 0–39 "yếu", 40–54 "cần cải thiện", 55–74 "khá", 75–100 "tốt". Không gọi điểm từ 75 trở lên là "trung bình".
 - Không dùng câu chung chung như "cần cải thiện nội dung" hoặc "tăng cường hiện diện". Mỗi nhận định phải gắn với số liệu, câu hỏi hoặc trích dẫn cụ thể.
 - Không trích nguyên văn tiếng Anh trong weaknesses/summary; diễn giải sang tiếng Việt, chỉ giữ tên riêng và thuật ngữ thật cần (AI, GEO, Top 3/5/10, schema).
 - Mỗi điểm yếu chỉ 2–3 câu: (1) AI không chọn bạn vì lý do gì, diễn giải dễ hiểu; (2) đối thủ nào đang được chọn thay thế; (3) bằng chứng kỹ thuật trong ngoặc nếu có.

@@ -3,6 +3,9 @@ const REPLACEMENTS: Array<[RegExp, string]> = [
   [/\(\s*\d[\d.,]*\s+(?:Google\s+)?reviews?\s*\)/gi, ''],
   [/\b\d[\d.,]*\s+(?:Google\s+)?reviews?\b/gi, ''],
 
+  [/\bcase studies\b/gi, 'nghiên cứu điển hình'],
+  [/\bcase study\b/gi, 'nghiên cứu điển hình'],
+
   [/\bBranded\b/gi, 'Người dùng đã biết đến thương hiệu'],
   [/\bUnbranded\b/gi, 'Người dùng chưa biết đến thương hiệu'],
   [/\bGEO Total Score\b/gi, 'Điểm GEO'],

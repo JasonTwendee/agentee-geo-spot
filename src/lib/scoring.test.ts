@@ -55,6 +55,20 @@ test('buildGeoVerdict explains high mention but low recommendation', () => {
   assert.match(verdict, /15%/);
 });
 
+test('buildGeoVerdict flags a large mention-to-recommendation gap', () => {
+  const verdict = buildGeoVerdict({
+    geoTotal: 82,
+    brandedScore: 75.5,
+    unbrandedScore: 77.3,
+    mentionedRate: 96.5,
+    recommendedRate: 38.3,
+    replacedRate: 2.6,
+  });
+  assert.match(verdict, /biết tới bạn nhưng chưa chọn bạn/);
+  assert.match(verdict, /97%/);
+  assert.match(verdict, /38%/);
+});
+
 test('buildGeoVerdict prefers the direct-only explanation when unbranded score is very low', () => {
   const verdict = buildGeoVerdict({
     geoTotal: 60,

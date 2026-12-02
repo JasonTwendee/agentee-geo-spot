@@ -140,8 +140,8 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
     : 'AI chưa biết đến thương hiệu';
 
   const explanation = highMention
-    ? `AI nhắc tới ${brand} trong ${mentioned.length}/${total} câu (${mentionRate.toFixed(0)}%), nhưng chỉ ${recommended.length} câu chủ động gợi ý (${recommendedRate.toFixed(0)}%) và ${top3.length} câu nằm trong Top 3 (${top3Rate.toFixed(0)}%).`
-    : `AI nhắc tới ${brand} trong ${mentioned.length}/${total} câu (${mentionRate.toFixed(0)}%).`;
+    ? `Trong nhóm người dùng chưa biết thương hiệu, AI nhắc tới ${brand} trong ${mentioned.length}/${total} câu trả lời (${mentionRate.toFixed(0)}%), nhưng chỉ ${recommended.length} câu chủ động gợi ý (${recommendedRate.toFixed(0)}%) và ${top3.length} câu nằm trong Top 3 (${top3Rate.toFixed(0)}%).`
+    : `Trong nhóm người dùng chưa biết thương hiệu, AI nhắc tới ${brand} trong ${mentioned.length}/${total} câu trả lời (${mentionRate.toFixed(0)}%).`;
 
   const conclusion = highMention
     ? `Điểm ${scores.unbranded_score?.toFixed(1) ?? '—'}/100 thấp hơn mức độ được nhắc tới vì AI chưa có đủ bằng chứng để chọn ${brand}. Vấn đề chính không phải là thiếu hiện diện, mà là thiếu lý do để AI ưu tiên bạn thay vì ${
