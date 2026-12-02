@@ -30,7 +30,7 @@
 | Strengths/weaknesses | `src/components/StrengthsWeaknesses.tsx` | - | - | - | - | Red-highlighted weaknesses first, strengths second; shared by Overview and PDF report |
 | Audit levels | `src/lib/auditLevels.ts` | - | `getAuditLevelConfig`, `normalizeAuditLevel` | - | `src/lib/auditLevels.test.ts` | Low 10×1×10, Medium 25×2×20, High 50×3×30 |
 | Site identity | `src/lib/siteIdentity.ts` | - | `deriveBrandFromUrl`, `deriveAliasesFromBrand`, `detectMarketFromText`, `buildFallbackSiteIdentity` | - | `src/lib/siteIdentity.test.ts` | Heuristic fallback for URL-only audits |
-| Pipeline banner | `src/components/PipelineBanner.tsx` | - | - | - | - | 4-step sequential audit banner + run/retry actions |
+| Pipeline banner | `src/components/PipelineBanner.tsx` | - | - | - | - | 4-step sequential audit banner + run/retry actions + resume missing responses for partial audits |
 | Overview tab | `src/components/OverviewTab.tsx` | - | - | - | - | Direct diagnosis hero with shared health/verdict, KPI strip, red weaknesses, IAB 4P, action plan, competitor matrix |
 | Technical tab | `src/components/TechnicalTab.tsx` | - | - | - | - | D1–D6 summary/checks, audited-page table, recheck |
 | Questions tab | `src/components/QuestionsTab.tsx` | - | - | - | - | Inline edit/add/delete/approve, regenerate, save, run |
