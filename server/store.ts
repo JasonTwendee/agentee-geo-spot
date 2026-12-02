@@ -593,7 +593,9 @@ export async function executeCollectAnalyzeAndReportPipeline(
           : `Đang gửi ${tasks.length} truy vấn (${approvedQuestions.length} câu × ${platforms.length} AI × ${repeatCount} lần)...`;
     });
 
-    await runWithConcurrency(tasks, 4, async (task) => {
+    // Resumes are often provider-budget constrained; keep fewer requests in flight.
+    const collectionConcurrency = options.resume ? 2 : 4;
+    await runWithConcurrency(tasks, collectionConcurrency, async (task) => {
       const resp = await collectSingleAIResponse({
         platform: task.platform,
         question: task.question,
