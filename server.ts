@@ -641,7 +641,10 @@ async function startServer() {
       res.status(400).json({ error: 'Vui lòng duyệt ít nhất 1 câu hỏi trước khi chạy.' });
       return;
     }
-    void executeCollectAnalyzeAndReportPipeline(run.id, { fresh: Boolean(req.body?.fresh) });
+    void executeCollectAnalyzeAndReportPipeline(run.id, {
+      fresh: Boolean(req.body?.fresh),
+      resume: Boolean(req.body?.resume),
+    });
     res.status(202).json({
       ok: true,
       audit: auditStore.get(run.id),

@@ -422,6 +422,29 @@ export default function App() {
     }
   };
 
+  const handleResumeCollection = async () => {
+    if (!activeAudit) return;
+    setBusyAction('run');
+    setBannerError(null);
+    try {
+      const res = await fetch(apiUrl(`/api/audits/${activeAudit.id}/run`), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resume: true }),
+      });
+      const data = await parseApiJson<{ audit?: AuditRun; error?: string }>(res);
+      if (!res.ok) throw new Error(data.error || 'Không chạy tiếp được thu thập AI.');
+      if (data.audit) applyAudit(data.audit);
+      setActiveTab('progress');
+      showToast('Đang chạy tiếp các câu trả lời còn thiếu...');
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Lỗi chạy tiếp thu thập AI.');
+      showToast(err instanceof Error ? err.message : 'Lỗi chạy tiếp thu thập AI.', 'error');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handleSaveQA = async (
     responseId: string,
     label: Omit<HumanReviewLabel, 'reviewed_at'>
@@ -718,6 +741,7 @@ export default function App() {
                   audit={activeAudit}
                   onGoToQuestions={() => setActiveTab('questions')}
                   onRunCollection={handleRunCollection}
+                  onResumeCollection={handleResumeCollection}
                   onRetryCrawl={handleRecrawl}
                   busyAction={busyAction}
                 />
@@ -787,6 +811,7 @@ export default function App() {
                 audit={activeAudit}
                 onGoToQuestions={() => setActiveTab('questions')}
                 onRunCollection={handleRunCollection}
+                onResumeCollection={handleResumeCollection}
                 onRetryCrawl={handleRecrawl}
                 busyAction={busyAction}
               />

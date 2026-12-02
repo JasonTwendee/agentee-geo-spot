@@ -5,6 +5,7 @@ interface PipelineBannerProps {
   audit: AuditRun;
   onGoToQuestions: () => void;
   onRunCollection: () => void;
+  onResumeCollection: () => void;
   onRetryCrawl: () => void;
   busyAction: string | null;
 }
@@ -41,6 +42,7 @@ export function PipelineBanner({
   audit,
   onGoToQuestions,
   onRunCollection,
+  onResumeCollection,
   onRetryCrawl,
   busyAction,
 }: PipelineBannerProps) {
@@ -135,6 +137,18 @@ export function PipelineBanner({
                 <span>Chạy thu thập AI ({approvedCount} câu)</span>
               </button>
             </>
+          )}
+
+          {audit.status === 'partial' && (
+            <button
+              type="button"
+              onClick={onResumeCollection}
+              disabled={busyAction !== null}
+              className="ui-btn-primary px-3.5 py-2"
+            >
+              <Play className="h-3.5 w-3.5" />
+              <span>Chạy tiếp phần thiếu</span>
+            </button>
           )}
 
           {audit.status === 'failed' && (
