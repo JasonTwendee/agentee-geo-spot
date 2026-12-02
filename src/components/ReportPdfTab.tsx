@@ -102,6 +102,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
   // Group successful AI responses by question_id for a concise executive appendix
   const categoryInsights = useMemo(() => {
     if (!scores || !depth.showQuestionGroupAnalysis) return [];
+    const baseRepeat = Math.max(1, audit.config.repeat_count || 1);
     const questionMap = new Map(audit.questions.map((question) => [question.id, question]));
     const buckets = new Map<
       string,
@@ -114,6 +115,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
 
     for (const response of audit.responses) {
       if (response.status !== 'success' || !response.analysis) continue;
+      if (response.run_index > baseRepeat) continue;
       const question = questionMap.get(response.question_id);
       if (!question) continue;
       const bucket = buckets.get(question.category) ?? {
@@ -160,7 +162,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
         };
       })
       .filter((item): item is NonNullable<typeof item> => Boolean(item));
-  }, [audit.questions, audit.responses, config.brand_aliases, config.brand_name, depth.showQuestionGroupAnalysis, scores]);
+  }, [audit.questions, audit.responses, config.brand_aliases, config.brand_name, config.repeat_count, depth.showQuestionGroupAnalysis, scores]);
 
   const groupedAppendix = useMemo(() => {
     const qMap = new Map<string, AuditQuestion>(audit.questions.map((q) => [q.id, q]));
@@ -434,12 +436,12 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                 <div>
                   Khi người dùng đã biết đến thương hiệu:{' '}
                   <strong>{scores?.branded_score?.toFixed(1) ?? '—'}</strong>{' '}
-                  <span className="text-slate-500">({scores?.branded_count ?? 0} câu)</span>
+                  <span className="text-slate-500">({scores?.branded_count ?? 0} câu trả lời)</span>
                 </div>
                 <div>
                   Khi người dùng chưa biết đến thương hiệu:{' '}
                   <strong className="text-blue-700">{scores?.unbranded_score?.toFixed(1) ?? '—'}</strong>{' '}
-                  <span className="text-slate-500">({scores?.unbranded_count ?? 0} câu)</span>
+                  <span className="text-slate-500">({scores?.unbranded_count ?? 0} câu trả lời)</span>
                 </div>
               </div>
             </div>
@@ -663,13 +665,13 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               {aiVisibilityNumber}.1. Phân tích theo nhóm câu hỏi & mục đích tìm kiếm
             </h2>
             <p className="text-[11px] leading-relaxed text-slate-500">
-              High theo dõi sâu hơn theo từng nhóm nhu cầu: mức nhắc tới, Top 3, đối thủ nổi bật và nguồn AI đang trích dẫn.
+              High theo dõi sâu hơn theo từng nhóm nhu cầu: mức nhắc tới, Top 3, đối thủ nổi bật và nguồn AI đang trích dẫn. Số liệu dùng mẫu tính điểm chính, không gồm lượt lặp xác minh.
             </p>
             <table className="w-full border-collapse border border-slate-200 text-left text-[11px]">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
                   <th className="px-2.5 py-2 font-semibold">Nhóm câu hỏi</th>
-                  <th className="px-2 py-2 text-right font-semibold">Mẫu</th>
+                  <th className="px-2 py-2 text-right font-semibold">Câu trả lời</th>
                   <th className="px-2 py-2 text-right font-semibold">Điểm</th>
                   <th className="px-2 py-2 text-right font-semibold">Nhắc tới</th>
                   <th className="px-2 py-2 text-right font-semibold">Top 3</th>
@@ -811,6 +813,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                   <th className="px-2.5 py-2 font-semibold">Thương hiệu / Đối thủ</th>
                   <th className="px-2 py-2 text-right font-semibold">Được nhắc tới</th>
                   <th className="px-2 py-2 text-right font-semibold">Được gợi ý</th>
+                  <th className="px-2 py-2 text-right font-semibold">Khi bạn không được chọn</th>
                   <th className="px-2 py-2 text-right font-semibold">Vị trí TB</th>
                   <th className="px-2.5 py-2 text-right font-semibold">Tỷ lệ xuất hiện</th>
                 </tr>
@@ -827,6 +830,9 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                     </td>
                     <td className="px-2 py-2 text-right font-mono">{comp.mentions}</td>
                     <td className="px-2 py-2 text-right font-mono">{comp.recommendations}</td>
+                    <td className="px-2 py-2 text-right font-mono">
+                      {comp.is_self ? '—' : `${(comp.win_rate ?? 0).toFixed(1)}%`}
+                    </td>
                     <td className="px-2 py-2 text-right font-mono">
                       {comp.avg_position !== null ? `#${comp.avg_position.toFixed(1)}` : '—'}
                     </td>
@@ -847,6 +853,11 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                 ))}
               </tbody>
             </table>
+            <p className="text-[9px] leading-relaxed text-slate-500">
+              “Khi bạn không được chọn” = đối thủ xuất hiện trong câu trả lời mà{' '}
+              {config.brand_name} không được gợi ý hoặc không vào Top 3. Chỉ số này khác “AI chọn
+              đối thủ thay bạn” (AI không nhắc tới thương hiệu).
+            </p>
             </div>
 
             {depth.showCompetitorAttributes && (

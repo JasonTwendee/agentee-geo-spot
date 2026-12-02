@@ -19,11 +19,13 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
   if (!scores) return null;
 
   const questionMap = new Map(audit.questions.map((question) => [question.id, question]));
+  const baseRepeat = Math.max(1, audit.config.repeat_count || 1);
   const unbrandedQuestions = audit.questions.filter(
     (question) => question.approved && !question.has_brand_name
   );
   const unbrandedResponses = audit.responses.filter((response) => {
     if (response.status !== 'success' || !response.analysis) return false;
+    if (response.run_index > baseRepeat) return false;
     const question = questionMap.get(response.question_id);
     return Boolean(question && !question.has_brand_name);
   });
@@ -64,6 +66,7 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
       label: CATEGORY_LABELS[key],
       score: mean(values),
     }))
+    .filter((category) => category.score < 75)
     .sort((a, b) => a.score - b.score)
     .slice(0, 3);
 
@@ -183,7 +186,7 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
             <span className="text-[11px] font-medium text-[#b42318]/60">/100</span>
           </div>
           <div className="text-[9px] text-[#9f1d14]/70">
-            {unbrandedQuestions.length} câu hỏi chưa biết thương hiệu
+            {unbrandedQuestions.length} câu hỏi · {unbrandedResponses.length} câu trả lời
           </div>
         </div>
       </div>
@@ -203,7 +206,7 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
       <div className={`mt-3 grid gap-3 ${report ? 'grid-cols-1' : 'sm:grid-cols-2'}`}>
         <div>
           <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-[0.08em] text-[#9f1d14]/75">
-            <TrendingDown className="h-3 w-3" /> Nhóm điểm thấp nhất
+            <TrendingDown className="h-3 w-3" /> Nhóm điểm dưới 75 (chưa biết thương hiệu)
           </div>
           <div className="mt-1.5 space-y-1">
             {categories.length > 0 ? (
@@ -216,14 +219,14 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
                 </div>
               ))
             ) : (
-              <div className="text-[11px] text-[#9f1d14]/70">Chưa đủ dữ liệu nhóm.</div>
+              <div className="text-[11px] text-[#9f1d14]/70">Không có nhóm nào dưới 75.</div>
             )}
           </div>
         </div>
 
         <div>
           <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-[0.08em] text-[#9f1d14]/75">
-            <Users className="h-3 w-3" /> Đối thủ
+            <Users className="h-3 w-3" /> Đối thủ khi chưa biết thương hiệu
           </div>
           <div className="mt-1.5 space-y-1">
             {competitors.length > 0 ? (

@@ -347,14 +347,14 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
           <KpiTile
             label="Khi người dùng đã biết đến thương hiệu"
             value={scores?.branded_score !== null && scores?.branded_score !== undefined ? scores.branded_score.toFixed(1) : '—'}
-            note={`${scores?.branded_count ?? 0} câu hỏi hỏi đích danh thương hiệu`}
+            note={`${scores?.branded_count ?? 0} câu trả lời hỏi đích danh thương hiệu`}
             tone="rose"
             icon={<Sparkles className="h-4 w-4" />}
           />
           <KpiTile
             label="Khi người dùng chưa biết đến thương hiệu"
             value={scores?.unbranded_score !== null && scores?.unbranded_score !== undefined ? scores.unbranded_score.toFixed(1) : '—'}
-            note={`${scores?.unbranded_count ?? 0} câu hỏi AI phải tự gợi ý`}
+            note={`${scores?.unbranded_count ?? 0} câu trả lời AI phải tự gợi ý`}
             tone="coral"
             icon={<TrendingUp className="h-4 w-4" />}
           />
