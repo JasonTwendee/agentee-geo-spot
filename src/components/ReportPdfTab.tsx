@@ -880,7 +880,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
 
         {/* Section 5: Action Plan */}
         {synthesis && (
-          <section className="space-y-3">
+          <section className="space-y-3" data-pdf-break-before>
             <h2
               className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900"
               data-pdf-keep
