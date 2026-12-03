@@ -14,6 +14,7 @@ import {
   executeCrawlAndQuestionsPipeline,
   executeReanalyzeOnly,
   executeRegenerateQuestions,
+  forkAuditPlatformSubset,
   getServerCapabilities,
   recrawlTechnicalAndResynthesize,
   resumeStaleAudits,
@@ -706,6 +707,32 @@ async function startServer() {
       return;
     }
     res.json({ audit: updated });
+  });
+
+  app.post('/api/audits/:id/fork-platforms', (req, res) => {
+    const run = requireAudit(req, res);
+    if (!run) return;
+    const allowed = new Set(run.config.platforms);
+    const requested: AIPlatform[] = Array.isArray(req.body?.platforms)
+      ? req.body.platforms.filter(
+          (platform: unknown): platform is AIPlatform =>
+            typeof platform === 'string' && allowed.has(platform as AIPlatform)
+        )
+      : [];
+    if (requested.length === 0 || requested.length >= run.config.platforms.length) {
+      res.status(400).json({
+        error: 'Cần chọn ít nhất một nền tảng và bỏ ít nhất một nền tảng.',
+      });
+      return;
+    }
+    try {
+      const fork = forkAuditPlatformSubset(run.id, requested);
+      res.status(201).json({ audit: fork });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Không tạo được bản sao báo cáo.',
+      });
+    }
   });
 
   app.post('/api/audits/:id/synthesize', async (req, res) => {

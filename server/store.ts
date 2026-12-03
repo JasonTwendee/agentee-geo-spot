@@ -874,6 +874,56 @@ export function resumeStaleAudits(): void {
   }
 }
 
+export function forkAuditPlatformSubset(
+  auditId: string,
+  platforms: AIPlatform[]
+): AuditRun {
+  const source = auditStore.get(auditId);
+  if (!source) throw new Error('Không tìm thấy phiên đánh giá gốc.');
+  const selected = source.config.platforms.filter((platform) => platforms.includes(platform));
+  if (selected.length === 0 || selected.length >= source.config.platforms.length) {
+    throw new Error('Cần chọn ít nhất một nền tảng và bỏ ít nhất một nền tảng.');
+  }
+  const baseRepeat = Math.max(1, source.config.repeat_count || 1);
+  const baseResponses = source.responses.filter(
+    (response) =>
+      selected.includes(response.platform) && response.run_index <= baseRepeat
+  );
+  const questions = source.questions;
+  const approvedCount = questions.filter((question) => question.approved).length;
+  const expected = approvedCount * baseRepeat * selected.length;
+  const validCount = baseResponses.filter(
+    (response) => response.status === 'success' && response.analysis
+  ).length;
+  const forkConfig: AuditRunConfig = {
+    ...source.config,
+    platforms: selected,
+    retry_question_count: 0,
+    retry_runs: 0,
+  };
+  const fork = auditStore.create(forkConfig, source.blueprint, source.org_id);
+  const scores = computeAuditScores({
+    technicalScore: source.technical?.total_score ?? 0,
+    questions,
+    responses: baseResponses,
+    allResponses: baseResponses,
+    brandName: source.config.brand_name,
+    brandAliases: source.config.brand_aliases,
+    competitors: source.config.competitors,
+  });
+  const updated = auditStore.update(fork.id, (run) => {
+    run.questions = questions;
+    run.responses = baseResponses;
+    run.technical = source.technical;
+    run.scores = scores;
+    run.synthesis = undefined;
+    run.status = validCount >= expected ? 'done' : 'partial';
+    run.progress_message = `Bản ${selected.length} nền tảng từ ${source.config.brand_name} (${selected.join(', ')}).`;
+  });
+  if (!updated) throw new Error('Không tạo được bản sao báo cáo.');
+  return updated;
+}
+
 export async function executeReanalyzeOnly(auditId: string): Promise<AuditRun | undefined> {
   const run = auditStore.get(auditId);
   if (!run) return undefined;
