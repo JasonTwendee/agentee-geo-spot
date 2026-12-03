@@ -121,21 +121,20 @@ export const PERSONAS = [
 ] as const;
 
 /**
- * Case study đang dùng số liệu AppChat.
- * Nếu chưa được khách hàng cho phép công bố, thay bằng Twendee hoặc ẩn tên thương hiệu.
+ * Case study dùng báo cáo của Twendee Software, không dùng dữ liệu khách hàng.
  */
 export const CASE_STUDY = {
-  brand: 'AppChat',
-  category: 'Nền tảng chatbot AI cho doanh nghiệp',
-  note: 'Số liệu từ một báo cáo GEO thực tế. Điểm số có thể thay đổi theo bộ câu hỏi và thời điểm đo.',
+  brand: 'Twendee Software',
+  category: 'Công ty phát triển phần mềm và AI',
+  note: 'Dữ liệu từ một lần đo thực tế của Twendee Software. Điểm số có thể thay đổi theo bộ câu hỏi và thời điểm đo.',
   metrics: [
-    { label: 'Điểm GEO', value: '66.2', suffix: '/100' },
-    { label: 'Mức độ hiển thị trên AI', value: '51.0', suffix: '/100' },
-    { label: 'Được nhắc tới', value: '98', suffix: '%' },
-    { label: 'Được gợi ý', value: '16', suffix: '%' },
+    { label: 'Điểm GEO', value: '71.3', suffix: '/100' },
+    { label: 'Mức độ hiển thị trên AI', value: '60.5', suffix: '/100' },
+    { label: 'Được nhắc tới', value: '78', suffix: '%' },
+    { label: 'Được gợi ý', value: '25.3', suffix: '%' },
   ],
   insight:
-    'Được nhắc tới gần như mọi câu, nhưng chỉ được gợi ý trong 16% câu trả lời. Khoảng trống lớn nhất không phải là “có mặt”, mà là “được chọn”.',
+    'Được nhắc tới trong 78% câu trả lời, nhưng chỉ được gợi ý trong 25.3%. Khoảng trống lớn nhất không phải là “có mặt”, mà là “được chọn”.',
 } as const;
 
 /**
