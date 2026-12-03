@@ -174,13 +174,13 @@ export function QuestionsTab({
       </div>
 
       <div className="flex flex-wrap items-center gap-1 rounded-pill border border-hairline bg-canvas p-1 w-fit">
-        <button type="button" onClick={() => setCatFilter('ALL')} className={`ui-tab ${catFilter === 'ALL' ? 'ui-tab-active' : ''}`}>
+        <button type="button" aria-pressed={catFilter === 'ALL'} onClick={() => setCatFilter('ALL')} className={`ui-tab ${catFilter === 'ALL' ? 'ui-tab-active' : ''}`}>
           Tất cả ({draft.length})
         </button>
         {CATEGORIES.map((category) => {
           const count = draft.filter((question) => question.category === category).length;
           return (
-            <button key={category} type="button" onClick={() => setCatFilter(category)} className={`ui-tab ${catFilter === category ? 'ui-tab-active' : ''}`}>
+            <button key={category} type="button" aria-pressed={catFilter === category} onClick={() => setCatFilter(category)} className={`ui-tab ${catFilter === category ? 'ui-tab-active' : ''}`}>
               {CATEGORY_LABELS[category]} ({count})
             </button>
           );

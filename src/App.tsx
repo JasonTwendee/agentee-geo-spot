@@ -68,6 +68,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeAudit, setActiveAudit] = useState<AuditRun | null>(null);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => (getAuditIdFromPath() ? 'overview' : 'progress'));
+  const activeTabInList = TAB_ITEMS.some((tab) => tab.id === activeTab);
   const [capabilities, setCapabilities] = useState<ServerCapabilities>({
     gemini: false,
     chatgpt: false,
@@ -583,7 +584,7 @@ export default function App() {
                     role="tab"
                     aria-selected={isActive}
                     aria-controls="workspace-panel"
-                    tabIndex={isActive ? 0 : -1}
+                    tabIndex={isActive || (!activeTabInList && index === 0) ? 0 : -1}
                     onKeyDown={(event) => handleTabKeyDown(event, index)}
                     onClick={() => setActiveTab(tab.id)}
                     className={`ui-tab ${isActive ? 'ui-tab-active' : ''}`}
@@ -699,6 +700,8 @@ export default function App() {
                 type="button"
                 onClick={() => setActiveTab('report')}
                 disabled={!activeAudit || activeAudit.id !== selectedId}
+                aria-controls="workspace-panel"
+                aria-pressed={activeTab === 'report'}
                 className={`ui-btn-primary px-3.5 py-2 ${
                   activeTab === 'report' ? 'bg-charcoal' : ''
                 }`}
@@ -723,7 +726,7 @@ export default function App() {
                 role="tab"
                 aria-selected={activeTab === tab.id}
                 aria-controls="workspace-panel"
-                tabIndex={activeTab === tab.id ? 0 : -1}
+                tabIndex={activeTab === tab.id || (!activeTabInList && index === 0) ? 0 : -1}
                 onKeyDown={(event) => handleTabKeyDown(event, index)}
                 onClick={() => setActiveTab(tab.id)}
                 className={`ui-tab shrink-0 ${activeTab === tab.id ? 'ui-tab-active' : ''}`}

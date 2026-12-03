@@ -2,10 +2,20 @@ html {
   scroll-behavior: smooth;
   scroll-padding-top: 88px;
   scroll-padding-bottom: 96px;
+  /* The report panel swaps content in a fixed-height card. Scroll anchoring
+     can still move the page by 100-500px; disable it for the landing only. */
+  overflow-anchor: none;
 }
 
 .landing-root section[id] {
   scroll-margin-top: 88px;
+}
+
+/* Prevent scroll anchoring from moving the page when report tab content
+   changes inside the fixed-height panel. */
+#report-panel,
+.report-card-stack {
+  overflow-anchor: none;
 }
 
 .landing-root :is(a, button, summary):focus-visible {

@@ -132,6 +132,7 @@ export function ActionPlanTab({
             <button
               key={category}
               type="button"
+              aria-pressed={catFilter === category}
               onClick={() => setCatFilter(category)}
               className={`ui-tab ${catFilter === category ? 'ui-tab-active' : ''}`}
             >

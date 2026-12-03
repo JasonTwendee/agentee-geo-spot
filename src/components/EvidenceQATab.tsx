@@ -135,6 +135,7 @@ export function EvidenceQATab({
               <button
                 key={p}
                 type="button"
+                aria-pressed={platformFilter === p}
                 onClick={() => setPlatformFilter(p)}
                 className={`ui-tab ${platformFilter === p ? 'ui-tab-active' : ''}`}
               >
@@ -155,6 +156,7 @@ export function EvidenceQATab({
               <button
                 key={f.id}
                 type="button"
+                aria-pressed={qaFilter === f.id}
                 onClick={() => setQaFilter(f.id)}
                 className={`ui-tab ${qaFilter === f.id ? 'ui-tab-active' : ''}`}
               >

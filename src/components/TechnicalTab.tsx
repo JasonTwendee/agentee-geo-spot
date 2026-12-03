@@ -119,6 +119,7 @@ export function TechnicalTab({ audit, onRecrawl, busyAction }: TechnicalTabProps
             <button
               key={status}
               type="button"
+              aria-pressed={statusFilter === status}
               onClick={() => setStatusFilter(status)}
               className={`ui-tab ${statusFilter === status ? 'ui-tab-active' : ''}`}
             >

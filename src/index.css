@@ -131,6 +131,12 @@
   }
 }
 
+/* Tab panels replace tall content in place; browser scroll anchoring can move
+   the page by 100-200px when the user switches tabs. */
+#workspace-panel {
+  overflow-anchor: none;
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;
