@@ -1,4 +1,5 @@
 import { detectBrandMention } from '../src/lib/scoring.ts';
+import { detectNegativeBrandAbsence } from '../src/lib/brandLeak.ts';
 import { buildFallbackCompetitorAnalysis } from '../src/lib/competitors.ts';
 import { plainTechReason } from '../src/lib/techCopy.ts';
 import crypto from 'node:crypto';
@@ -151,7 +152,7 @@ export function buildQuestionsCacheKey(input: QuestionsCacheInput): string {
   // `level` is explicit (not just `total`): two modes must never share questions
   // even if they ever converge on the same question count.
   const normalized = {
-    v: 'qcache-v1',
+    v: 'qcache-v2',
     level: input.level.trim().toLowerCase(),
     websiteUrl: input.websiteUrl.trim().toLowerCase(),
     brandName: input.brandName.trim().toLowerCase(),
@@ -226,7 +227,14 @@ export function buildCollectionQueryPrompt(
     /[ăâđêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/i.test(
       baseText
     ) || /việt|vietnam|tiếng việt/i.test(market);
-  const grounding = buildEntityGrounding(entity, isVietnamese);
+  // Brand identity may only be injected for branded questions. An unbranded
+  // question must stay genuinely unbranded, otherwise the visibility metric
+  // measures "AI was told to discuss the brand" instead of "AI chose it".
+  const isBrandedQuestion =
+    question.category === 'brand' ||
+    question.category === 'comparison' ||
+    question.has_brand_name === true;
+  const grounding = isBrandedQuestion ? buildEntityGrounding(entity, isVietnamese) : '';
 
   if (question.category === 'brand') {
     return `${baseText}${grounding}`;
@@ -388,11 +396,14 @@ export function buildDeterministicFallbackAnalysis(params: {
   config: AuditRunConfig;
 }): ResponseAnalysis {
   const { responseRecord, config } = params;
-  const brandMentioned = detectBrandMention(
+  const negativeAbsence = detectNegativeBrandAbsence(
     responseRecord.raw_response,
     config.brand_name,
     config.brand_aliases
   );
+  const brandMentioned =
+    !negativeAbsence &&
+    detectBrandMention(responseRecord.raw_response, config.brand_name, config.brand_aliases);
   const brandUrlCited = responseRecord.citations.some((c) => c.is_brand_domain);
 
   let level: VisibilityLevel = 'absent';
@@ -402,6 +413,18 @@ export function buildDeterministicFallbackAnalysis(params: {
 
   return {
     brand_mentioned: brandMentioned,
+    brand_mention_type: negativeAbsence
+      ? 'negative_absence'
+      : brandMentioned
+        ? 'neutral_listing'
+        : 'none',
+    recommendation_strength: 0,
+    position_basis: 'none',
+    sentiment: negativeAbsence
+      ? 'negative'
+      : brandMentioned
+        ? 'neutral'
+        : 'insufficient_info',
     brand_position: null,
     visibility_level: level,
     is_top3: false,
@@ -411,7 +434,7 @@ export function buildDeterministicFallbackAnalysis(params: {
     cited_sources: responseRecord.citations,
     providers_listed: [],
     answer_type: 'other',
-    brand_attributes: { positive: [], negative: [] },
+    brand_attributes: { positive: [], negative: [], information_gap: [] },
     evidence_quote: responseRecord.raw_response.slice(0, 180),
     confidence: 0.45,
     reviewed: false,
@@ -428,14 +451,12 @@ export function buildDeterministicFallbackSynthesis(params: {
 
   return {
     executive_summary:
-      `Báo cáo sức khỏe AI cho ${config.brand_name} ghi nhận điểm tổng ${scores.geo_total}/100 ` +
-      `(sức khỏe kỹ thuật ${scores.technical_score}/100, mức độ xuất hiện trên AI ${scores.visibility_score}/100). ` +
-      `Điểm khi người dùng đã biết đến thương hiệu đạt ${scores.branded_score ?? 'N/A'} và khi người dùng chưa biết đến thương hiệu đạt ${
-        scores.unbranded_score ?? 'N/A'
-      }.\n\n` +
+      `Báo cáo sức khỏe AI cho ${config.brand_name} ghi nhận Điểm khám phá ${scores.discovery_score ?? scores.unbranded_score ?? 0}/100 ` +
+      `khi khách chưa biết thương hiệu (${scores.unbranded_count} mẫu) và Điểm phòng thủ ${scores.brand_defense_score ?? scores.branded_score ?? 'N/A'}/100 ` +
+      `khi khách đã biết thương hiệu (${scores.branded_count} mẫu). Điểm kỹ thuật đạt ${scores.technical_score}/100.\n\n` +
       `Lưu ý: Do API tổng hợp AI bị giới hạn quota tại thời điểm chạy, phần nhận định và Action Plan dưới đây được tổng hợp tự động trực tiếp từ dữ liệu audit thực tế vừa thu thập.`,
     top_findings: [
-      `Điểm tổng đạt ${scores.geo_total}/100 dựa trên ${scores.valid_responses_count} câu trả lời AI hợp lệ.`,
+      `Điểm khám phá đạt ${scores.discovery_score ?? scores.unbranded_score ?? 0}/100 dựa trên ${scores.valid_responses_count} câu trả lời AI hợp lệ.`,
       `AI nhắc tới thương hiệu trong ${scores.mentioned_rate}% câu trả lời, chủ động gợi ý trong ${scores.recommended_rate}% và dẫn link website trong ${scores.cited_rate}%.`,
       `Phát hiện ${failedTechChecks.length} tiêu chí kỹ thuật cần cải thiện để tăng khả năng bot AI đọc và trích nguồn.`,
     ],

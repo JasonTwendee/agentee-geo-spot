@@ -153,10 +153,15 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
         return {
           category,
           label: CATEGORY_LABELS[category],
-          sample: bucket.items.length,
+          // Use the scoring scope so every table shares one sample denominator.
+          sample: score?.sample_count ?? bucket.items.length,
           score: score?.score ?? null,
-          mentionedRate: bucket.items.length ? (mentioned / bucket.items.length) * 100 : 0,
-          top3Rate: bucket.items.length ? (top3 / bucket.items.length) * 100 : 0,
+          mentionedRate:
+            score?.mentioned_rate ??
+            (bucket.items.length ? (mentioned / bucket.items.length) * 100 : 0),
+          top3Rate:
+            score?.top3_rate ??
+            (bucket.items.length ? (top3 / bucket.items.length) * 100 : 0),
           topCompetitors,
           topSources,
         };
@@ -229,10 +234,12 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
 
   const top5Rate = scores ? scores.top5_rate ?? scores.top3_rate : 0;
   const top10Rate = scores ? scores.top10_rate ?? top5Rate : 0;
-  const health = scores ? getGeoHealth(scores.geo_total) : null;
+  const discoveryScore = scores?.discovery_score ?? scores?.unbranded_score ?? 0;
+  const brandDefenseScore = scores?.brand_defense_score ?? scores?.branded_score ?? null;
+  const health = scores ? getGeoHealth(discoveryScore) : null;
   const verdict = scores
     ? buildGeoVerdict({
-        geoTotal: scores.geo_total,
+        geoTotal: discoveryScore,
         brandedScore: scores.branded_score,
         unbrandedScore: scores.unbranded_score,
         mentionedRate: scores.mentioned_rate,
@@ -383,10 +390,13 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
             </div>
             {scores && (
               <div className="shrink-0 rounded-card border border-white/15 bg-white/10 px-4 py-2 text-right">
-                <div className="text-[10px] font-medium text-white/50">ĐIỂM GEO</div>
+                <div className="text-[10px] font-medium text-white/50">ĐIỂM KHÁM PHÁ</div>
                 <div className="font-mono text-2xl font-bold tabular-nums text-white">
-                  {scores.geo_total.toFixed(1)}
+                  {discoveryScore.toFixed(1)}
                   <span className="text-xs font-normal text-white/50"> / 100</span>
+                </div>
+                <div className="mt-0.5 text-[9px] font-medium text-white/60">
+                  Phòng thủ: {brandDefenseScore?.toFixed(1) ?? '—'}
                 </div>
                 {health && (
                   <div
@@ -446,7 +456,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
             <div className="md:col-span-4">
               <div className="flex items-center gap-2">
                 <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
-                  Điểm GEO
+                  Điểm khám phá
                 </div>
                 {health && (
                   <span
@@ -461,21 +471,26 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                 )}
               </div>
               <div className="mt-1 font-mono text-3xl font-bold text-slate-900">
-                {scores?.geo_total.toFixed(1) ?? '—'}
+                {discoveryScore.toFixed(1)}
                 <span className="text-xs font-normal text-slate-500"> /100</span>
               </div>
               <div className="mt-2 space-y-1 text-[10px] text-slate-600">
                 <div>Điểm kỹ thuật AI: <strong>{technical?.total_score.toFixed(1) ?? '—'}</strong></div>
-                <div>Mức độ hiển thị trên AI: <strong>{scores?.visibility_score.toFixed(1) ?? '—'}</strong></div>
                 <div>
-                  Khi người dùng đã biết đến thương hiệu:{' '}
-                  <strong>{scores?.branded_score?.toFixed(1) ?? '—'}</strong>{' '}
-                  <span className="text-slate-500">({scores?.branded_count ?? 0} câu trả lời)</span>
+                  Điểm phòng thủ (khách đã biết):{' '}
+                  <strong>{brandDefenseScore?.toFixed(1) ?? '—'}</strong>{' '}
+                  <span className="text-slate-500">({scores?.branded_count ?? 0} câu)</span>
                 </div>
                 <div>
-                  Khi người dùng chưa biết đến thương hiệu:{' '}
-                  <strong className="text-blue-700">{scores?.unbranded_score?.toFixed(1) ?? '—'}</strong>{' '}
-                  <span className="text-slate-500">({scores?.unbranded_count ?? 0} câu trả lời)</span>
+                  Tỷ lệ được nhắc: <strong>{scores?.mentioned_rate.toFixed(1) ?? '—'}%</strong>{' '}
+                  <span className="text-slate-500">
+                    ({scores?.valid_responses_count ?? 0} câu hợp lệ)
+                  </span>
+                </div>
+                <div>
+                  Khách chưa biết thương hiệu:{' '}
+                  <strong className="text-blue-700">{scores?.unbranded_count ?? 0} câu</strong>{' '}
+                  <span className="text-slate-500">dùng làm mẫu chính</span>
                 </div>
               </div>
             </div>
@@ -511,15 +526,18 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               1. Kết quả tổng quan
             </h2>
             <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-              Điểm tổng hợp và tỷ lệ hiện diện của {config.brand_name} trên từng hệ thống AI. Số
-              mẫu là số câu trả lời hợp lệ đã phân tích.
+              Điểm khám phá và tỷ lệ hiện diện của {config.brand_name} trên từng hệ thống AI. Số
+              mẫu là số câu trả lời hợp lệ đã phân tích; nền tảng có mẫu thấp hiển thị N/A.
             </p>
           </div>
 
           {scores && scores.by_platform.length > 0 && (
             <div className="space-y-2" data-pdf-keep>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {scores.by_platform.map((p) => (
+                {scores.by_platform.map((p) => {
+                  const lowSample =
+                    p.sample_count < Math.max(1, Math.round(expectedPerPlatform * 0.5));
+                  return (
                   <div key={p.scope_key} className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -527,20 +545,27 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                           {SHORT_AI_NAME[p.scope_key] ?? p.label}
                         </div>
                         <div className="text-[10px] text-slate-500">{p.sample_count} câu trả lời</div>
+                        {lowSample && (
+                          <div className="mt-0.5 text-[9px] font-semibold text-amber-700">
+                            Mẫu thấp — không xếp hạng
+                          </div>
+                        )}
                       </div>
                       <div className="text-right">
                         <div className="font-mono text-xl font-bold tabular-nums text-slate-900">
-                          {p.score.toFixed(1)}
+                          {lowSample ? 'N/A' : p.score.toFixed(1)}
                         </div>
-                        <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-500">
-                          /100
-                        </div>
+                        {!lowSample && (
+                          <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-500">
+                            /100
+                          </div>
+                        )}
                       </div>
                     </div>
                     <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                       <div
                         className="h-full rounded-full bg-slate-800"
-                        style={{ width: `${Math.min(100, Math.max(0, p.score))}%` }}
+                        style={{ width: `${lowSample ? 0 : Math.min(100, Math.max(0, p.score))}%` }}
                       />
                     </div>
                     <div className="mt-3 grid grid-cols-4 gap-1 border-t border-slate-200 pt-2 text-center">
@@ -578,7 +603,8 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                       </div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
               <p className="text-[9px] leading-relaxed text-slate-500">
                 “Đối thủ” là tỷ lệ câu trả lời AI chọn đối thủ nhưng không nhắc tới thương hiệu của bạn.
@@ -618,14 +644,14 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
         {scores && (
           <section className="space-y-3 print-avoid-break" data-pdf-keep>
             <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
-              {aiVisibilityNumber}. Mức độ hiển thị trên AI & phễu Top 10 → Top 3 ({' '}
-              {scores.visibility_score.toFixed(1)} ±{scores.visibility_ci_margin.toFixed(1)})
+              {aiVisibilityNumber}. Điểm khám phá & phễu Top 10 → Top 3 ({' '}
+              {discoveryScore.toFixed(1)} ±{scores.visibility_ci_margin.toFixed(1)})
             </h2>
             <p className="text-xs text-slate-600">
-              Khi người dùng đã biết đến thương hiệu:{' '}
-              <strong className="text-slate-900">{scores.branded_score?.toFixed(1) ?? '—'}</strong> ·
-              Khi người dùng chưa biết đến thương hiệu:{' '}
-              <strong className="text-blue-700">{scores.unbranded_score?.toFixed(1) ?? '—'}</strong>
+              Khách chưa biết thương hiệu (điểm chính):{' '}
+              <strong className="text-blue-700">{discoveryScore.toFixed(1)}</strong> · Khách đã biết
+              (điểm phòng thủ):{' '}
+              <strong className="text-slate-900">{brandDefenseScore?.toFixed(1) ?? '—'}</strong>
             </p>
 
             <div className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
@@ -1032,7 +1058,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
             <strong>Lưu ý:</strong> Kết quả thu thập qua API kèm tìm kiếm web phản ánh sát độ hiện diện
             tại thời điểm đo, có thể dao động nhẹ so với giao diện trò chuyện cá nhân hóa của người dùng.
             Hệ thống ưu tiên dùng lại kết quả trong 24 giờ để tiết kiệm chi phí; nút Đo lại AI sẽ đo mới.
-            Điểm GEO chỉ là lớp trình bày; các chỉ số 4P thành phần mới là thước đo chính.
+            Điểm khám phá (khách chưa biết thương hiệu) là chỉ số chính; điểm phòng thủ và các chỉ số 4P là lớp đọc kèm.
           </p>
         </section>
         )}

@@ -43,6 +43,22 @@ export type VisibilityLevel =
   | 'source_only'
   | 'absent';
 
+export type BrandMentionType =
+  | 'none'
+  | 'negative_absence'
+  | 'neutral_listing'
+  | 'evaluated'
+  | 'recommended';
+
+export type SentimentLabel =
+  | 'positive'
+  | 'neutral'
+  | 'mixed'
+  | 'negative'
+  | 'insufficient_info';
+
+export type PositionBasis = 'explicit_rank' | 'none';
+
 export type TechDimensionCode = 'D1' | 'D2' | 'D3' | 'D4' | 'D5' | 'D6';
 
 export type TechCheckResult = 'pass' | 'partial' | 'fail' | 'na';
@@ -122,6 +138,8 @@ export interface AuditQuestion {
   text_vi?: string;
   category: QuestionCategory;
   has_brand_name: boolean;
+  /** Validation flags from the brand-leak guard: brand_leak | missing_brand. */
+  validation_flags?: string[];
   max_level: VisibilityLevel;
   approved: boolean;
 }
@@ -152,6 +170,10 @@ export interface HumanReviewLabel {
 
 export interface ResponseAnalysis {
   brand_mentioned: boolean;
+  brand_mention_type?: BrandMentionType;
+  recommendation_strength?: number;
+  position_basis?: PositionBasis;
+  sentiment?: SentimentLabel;
   brand_position: number | null;
   visibility_level: VisibilityLevel;
   is_top3: boolean;
@@ -164,6 +186,7 @@ export interface ResponseAnalysis {
   brand_attributes: {
     positive: string[];
     negative: string[];
+    information_gap?: string[];
   };
   evidence_quote: string;
   evidence_quote_vi?: string;
@@ -184,6 +207,12 @@ export interface AIResponseRecord {
   citations: CitationItem[];
   tokens_in: number;
   tokens_out: number;
+  cache_read_tokens?: number;
+  cache_write_tokens?: number;
+  /** Anthropic web-search requests reported in usage, when available. */
+  web_search_count?: number;
+  /** Provider-reported total cost (OpenRouter/DataForSEO), when available. */
+  provider_cost_usd?: number;
   latency_ms: number;
   status: 'success' | 'error' | 'missing_key';
   error_message?: string;
@@ -212,7 +241,12 @@ export interface CompetitorSummary {
   mentions: number;
   recommendations: number;
   avg_position: number | null;
+  /** Share of voice: mentions / total brand mentions in the same response set. */
   share_of_mentions: number;
+  /** Coverage: responses mentioning this brand / valid responses. */
+  mention_coverage?: number;
+  /** Recommendations / total brand recommendations in the same response set. */
+  recommendation_share?: number;
   /** Tỷ lệ câu trả lời AI chủ động gợi ý đối thủ này. */
   recommendation_rate?: number;
   /** Tỷ lệ câu trả lời AI chọn đối thủ này khi không chọn thương hiệu. */
@@ -248,6 +282,19 @@ export interface AuditScores {
   branded_count: number;
   unbranded_score: number | null;
   unbranded_count: number;
+  /** Headline v2: score on unbranded questions only. */
+  discovery_score?: number;
+  /** Headline v2: score on branded questions only. */
+  brand_defense_score?: number | null;
+  /** Share of voice: self mentions / all brand mentions. */
+  mention_share?: number;
+  /** Recommendations / all brand recommendations. */
+  recommendation_share?: number;
+  /** Scope rates, so the report never attributes the overall rate to one segment. */
+  branded_mentioned_rate?: number;
+  unbranded_mentioned_rate?: number;
+  branded_recommended_rate?: number;
+  unbranded_recommended_rate?: number;
   mentioned_rate: number;
   recommended_rate: number;
   top3_rate: number;

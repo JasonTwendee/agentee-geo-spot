@@ -1,0 +1,132 @@
+{
+  "version": "2026-12-03-official",
+  "currency": "USD",
+  "models": [
+    {
+      "provider": "openai",
+      "model_pattern": "gpt-4.1-mini",
+      "input_per_1m": 0.4,
+      "output_per_1m": 1.6,
+      "cache_read_per_1m": 0.1,
+      "effective_from": "2026-12-03",
+      "source": "OpenAI list price"
+    },
+    {
+      "provider": "openai",
+      "model_pattern": "gpt-4o-mini",
+      "input_per_1m": 0.15,
+      "output_per_1m": 0.6,
+      "cache_read_per_1m": 0.075,
+      "effective_from": "2026-12-03",
+      "source": "OpenAI list price"
+    },
+    {
+      "provider": "anthropic",
+      "model_pattern": "claude-haiku-5-5",
+      "input_per_1m": 0.1,
+      "output_per_1m": 0.5,
+      "cache_read_per_1m": 0.01,
+      "cache_write_per_1m": 0.125,
+      "web_search_per_1k": 10,
+      "effective_from": "2026-12-03",
+      "source": "Anthropic pricing; prompt <=100K, 5m cache"
+    },
+    {
+      "provider": "anthropic",
+      "model_pattern": "claude-haiku-4-5",
+      "input_per_1m": 1,
+      "output_per_1m": 5,
+      "cache_read_per_1m": 0.1,
+      "cache_write_per_1m": 1.25,
+      "web_search_per_1k": 10,
+      "effective_from": "2026-12-03",
+      "source": "Anthropic pricing; 5m cache"
+    },
+    {
+      "provider": "anthropic",
+      "model_pattern": "claude-sonnet-5-5",
+      "input_per_1m": 2,
+      "output_per_1m": 10,
+      "cache_read_per_1m": 0.1,
+      "cache_write_per_1m": 2.5,
+      "web_search_per_1k": 10,
+      "effective_from": "2026-12-03",
+      "source": "Anthropic pricing; 5m cache"
+    },
+    {
+      "provider": "anthropic",
+      "model_pattern": "claude-sonnet-4-6",
+      "input_per_1m": 3,
+      "output_per_1m": 15,
+      "cache_read_per_1m": 0.3,
+      "cache_write_per_1m": 3.75,
+      "web_search_per_1k": 10,
+      "effective_from": "2026-12-03",
+      "source": "Anthropic pricing; 5m cache"
+    },
+    {
+      "provider": "google",
+      "model_pattern": "gemini-3.1-flash-lite",
+      "input_per_1m": 0.25,
+      "output_per_1m": 1.5,
+      "cache_read_per_1m": 0.025,
+      "cache_write_per_1m": 0.08333,
+      "effective_from": "2026-12-03",
+      "source": "Google Gemini API pricing"
+    },
+    {
+      "provider": "google",
+      "model_pattern": "gemini-4-hydrogen",
+      "input_per_1m": 1.5,
+      "output_per_1m": 7.5,
+      "cache_read_per_1m": 0.075,
+      "effective_from": "2026-12-03",
+      "source": "Google Gemini API pricing"
+    },
+    {
+      "provider": "deepseek",
+      "model_pattern": "deepseek-flash",
+      "input_per_1m": 0.3,
+      "output_per_1m": 1.2,
+      "cache_read_per_1m": 0.006,
+      "effective_from": "2026-12-03",
+      "source": "DeepSeek pricing; peak rate; off-peak is half"
+    },
+    {
+      "provider": "deepseek",
+      "model_pattern": "deepseek-chat",
+      "input_per_1m": 0.3,
+      "output_per_1m": 1.2,
+      "cache_read_per_1m": 0.006,
+      "effective_from": "2026-12-03",
+      "source": "DeepSeek V4.1 Flash pricing; peak rate"
+    },
+    {
+      "provider": "openrouter",
+      "model_pattern": "deepseek/deepseek-v4.1-flash:online",
+      "input_per_1m": 0.3,
+      "output_per_1m": 1.2,
+      "cache_read_per_1m": 0.006,
+      "web_search_per_1k": 0,
+      "effective_from": "2026-12-03",
+      "source": "OpenRouter/provider-reported; fallback DeepSeek peak"
+    },
+    {
+      "provider": "opencode-go",
+      "model_pattern": "deepseek-v4.1-flash",
+      "input_per_1m": 0.3,
+      "output_per_1m": 1.2,
+      "cache_read_per_1m": 0.006,
+      "effective_from": "2026-12-03",
+      "source": "Fallback estimate; provider does not expose cost"
+    },
+    {
+      "provider": "dataforseo",
+      "model_pattern": "serp_google_maps",
+      "input_per_1m": 0,
+      "output_per_1m": 0,
+      "effective_from": "2026-12-03",
+      "source": "Provider-reported"
+    }
+  ]
+}

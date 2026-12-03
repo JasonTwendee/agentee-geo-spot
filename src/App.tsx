@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, FileText, Loader2, LogOut, Menu, Plus, Settings, Shield } from 'lucide-react';
+import { ChevronDown, FileText, Loader2, LogOut, Menu, Plus, Settings, Shield, Wallet } from 'lucide-react';
 import { ActionPlanTab } from './components/ActionPlanTab';
 import { AdminModal } from './components/AdminModal';
+import { CostsPage } from './components/CostsPage';
 import { BrandMark } from './components/BrandMark';
 import { EvidenceQATab } from './components/EvidenceQATab';
 import { NewAuditModal } from './components/NewAuditModal';
@@ -81,6 +82,7 @@ export default function App() {
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [me, setMe] = useState<MeResponse | null>(null);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [costsOpen, setCostsOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   const brands = useMemo(() => groupAuditsByBrand(audits), [audits]);
@@ -642,6 +644,19 @@ export default function App() {
                           Quản trị tổ chức
                         </button>
                       )}
+                      {me.user.is_super_admin && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUserMenuOpen(false);
+                            setCostsOpen(true);
+                          }}
+                          className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[12px] font-semibold text-ink hover:bg-surface"
+                        >
+                          <Wallet className="h-4 w-4 text-brand" />
+                          Chi phí AI
+                        </button>
+                      )}
                       <a
                         href="/auth/logout"
                         className="flex w-full items-center gap-2 border-t border-hairline px-4 py-2.5 text-left text-[12px] font-semibold text-[#8a1c1c] hover:bg-coral-light/30"
@@ -880,6 +895,9 @@ export default function App() {
 
       {me && canManageOrg && (
         <AdminModal open={adminOpen} me={me} onClose={() => setAdminOpen(false)} />
+      )}
+      {me?.user.is_super_admin && (
+        <CostsPage open={costsOpen} onClose={() => setCostsOpen(false)} />
       )}
     </div>
   );

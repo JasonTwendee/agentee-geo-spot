@@ -261,6 +261,20 @@ export function computeAuditScores(params: {
     };
   });
 
+  const recommendationStrengthOf = (entry: (typeof scoredEntries)[number]): number => {
+    if (typeof entry.effective.recommendation_strength === 'number') {
+      return Math.max(0, Math.min(3, entry.effective.recommendation_strength));
+    }
+    if (entry.effective.visibility_level === 'recommended') return 2;
+    if (
+      entry.effective.visibility_level === 'evaluated' ||
+      entry.effective.visibility_level === 'positioned'
+    ) {
+      return 1;
+    }
+    return 0;
+  };
+
   const allScores = scoredEntries.map((e) => e.answerScore);
   const visibilityScore =
     allScores.length > 0
@@ -308,7 +322,7 @@ export function computeAuditScores(params: {
 
   const mentionedRate = pct(scoredEntries.filter((e) => e.effective.brand_mentioned).length);
   const recommendedRate = pct(
-    scoredEntries.filter((e) => e.effective.visibility_level === 'recommended').length
+    scoredEntries.filter((e) => recommendationStrengthOf(e) >= 2).length
   );
   const isEntryTop3 = (e: (typeof scoredEntries)[number]) =>
     e.effective.brand_mentioned &&
@@ -345,7 +359,7 @@ export function computeAuditScores(params: {
     return {
       mentioned_rate: scopePct(items.filter((e) => e.effective.brand_mentioned).length),
       recommended_rate: scopePct(
-        items.filter((e) => e.effective.visibility_level === 'recommended').length
+        items.filter((e) => recommendationStrengthOf(e) >= 2).length
       ),
       top3_rate: scopePct(items.filter(isEntryTop3).length),
       top5_rate: scopePct(items.filter(isEntryTop5).length),
@@ -362,6 +376,9 @@ export function computeAuditScores(params: {
       ),
     };
   };
+
+  const brandedRates = computeScopeRates(brandedEntries);
+  const unbrandedRates = computeScopeRates(unbrandedEntries);
 
   // By platform
   const platforms: AIPlatform[] = ['gemini', 'chatgpt', 'claude', 'deepseek'];
@@ -425,12 +442,17 @@ export function computeAuditScores(params: {
   const selfPositions: number[] = [];
   let selfMentions = 0;
   let selfRecommendations = 0;
+  let selfMentionUnits = 0;
+  let selfRecommendationUnits = 0;
+  let totalMentionUnits = 0;
+  let totalRecommendationUnits = 0;
 
   for (const e of scoredEntries) {
     let matchedSelfInProviders = false;
     const seenInResponse = new Set<string>();
-    const brandPreferred =
-      e.effective.visibility_level === 'recommended' || e.effective.is_top3;
+    const responseMentionKeys = new Set<string>();
+    const responseRecommendationKeys = new Set<string>();
+    const brandPreferred = recommendationStrengthOf(e) >= 2 || e.effective.is_top3;
     for (const prov of e.effective.providers_listed) {
       if (isSelfProviderName(prov.name, brandName, brandAliases)) {
         if (!matchedSelfInProviders) {
@@ -439,6 +461,8 @@ export function computeAuditScores(params: {
             selfPositions.push(prov.position);
           }
         }
+        responseMentionKeys.add(selfKey);
+        if (prov.recommended) responseRecommendationKeys.add(selfKey);
         continue;
       }
 
@@ -449,6 +473,8 @@ export function computeAuditScores(params: {
       const norm = canonical.key;
       if (!norm || seenInResponse.has(norm)) continue;
       seenInResponse.add(norm);
+      responseMentionKeys.add(norm);
+      if (prov.recommended) responseRecommendationKeys.add(norm);
       const existing = compMap.get(norm) ?? {
         displayName: canonical.displayName,
         isSelf: false,
@@ -468,8 +494,10 @@ export function computeAuditScores(params: {
 
     if (e.effective.brand_mentioned) {
       selfMentions += 1;
-      if (e.effective.visibility_level === 'recommended') {
+      responseMentionKeys.add(selfKey);
+      if (recommendationStrengthOf(e) >= 2) {
         selfRecommendations += 1;
+        responseRecommendationKeys.add(selfKey);
       }
       if (
         !matchedSelfInProviders &&
@@ -479,6 +507,11 @@ export function computeAuditScores(params: {
         selfPositions.push(e.effective.brand_position);
       }
     }
+
+    if (responseMentionKeys.has(selfKey)) selfMentionUnits += 1;
+    if (responseRecommendationKeys.has(selfKey)) selfRecommendationUnits += 1;
+    totalMentionUnits += responseMentionKeys.size;
+    totalRecommendationUnits += responseRecommendationKeys.size;
   }
 
   const selfEntry: CompetitorSummary = {
@@ -491,7 +524,15 @@ export function computeAuditScores(params: {
       selfPositions.length > 0
         ? Math.round((selfPositions.reduce((a, b) => a + b, 0) / selfPositions.length) * 10) / 10
         : null,
-    share_of_mentions: n > 0 ? Math.round((selfMentions / n) * 1000) / 10 : 0,
+    share_of_mentions:
+      totalMentionUnits > 0
+        ? Math.round((selfMentionUnits / totalMentionUnits) * 1000) / 10
+        : 0,
+    mention_coverage: n > 0 ? Math.round((selfMentions / n) * 1000) / 10 : 0,
+    recommendation_share:
+      totalRecommendationUnits > 0
+        ? Math.round((selfRecommendationUnits / totalRecommendationUnits) * 1000) / 10
+        : 0,
     recommendation_rate:
       n > 0 ? Math.round((selfRecommendations / n) * 1000) / 10 : 0,
     win_rate: 0,
@@ -511,7 +552,15 @@ export function computeAuditScores(params: {
               (data.positions.reduce((a, b) => a + b, 0) / data.positions.length) * 10
             ) / 10
           : null,
-      share_of_mentions: n > 0 ? Math.round((data.mentions / n) * 1000) / 10 : 0,
+      share_of_mentions:
+        totalMentionUnits > 0
+          ? Math.round((data.mentions / totalMentionUnits) * 1000) / 10
+          : 0,
+      mention_coverage: n > 0 ? Math.round((data.mentions / n) * 1000) / 10 : 0,
+      recommendation_share:
+        totalRecommendationUnits > 0
+          ? Math.round((data.recommendations / totalRecommendationUnits) * 1000) / 10
+          : 0,
       recommendation_rate:
         n > 0 ? Math.round((data.recommendations / n) * 1000) / 10 : 0,
       win_rate: n > 0 ? Math.round((data.wins / n) * 1000) / 10 : 0,
@@ -633,6 +682,14 @@ export function computeAuditScores(params: {
     branded_count: brandedEntries.length,
     unbranded_score: unbrandedScore,
     unbranded_count: unbrandedEntries.length,
+    discovery_score: unbrandedScore ?? 0,
+    brand_defense_score: brandedScore,
+    mention_share: selfEntry.share_of_mentions,
+    recommendation_share: selfEntry.recommendation_share ?? 0,
+    branded_mentioned_rate: brandedRates.mentioned_rate,
+    unbranded_mentioned_rate: unbrandedRates.mentioned_rate,
+    branded_recommended_rate: brandedRates.recommended_rate,
+    unbranded_recommended_rate: unbrandedRates.recommended_rate,
     mentioned_rate: mentionedRate,
     recommended_rate: recommendedRate,
     top3_rate: top3Rate,

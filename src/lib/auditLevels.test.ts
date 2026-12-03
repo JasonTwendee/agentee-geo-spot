@@ -77,7 +77,7 @@ test('estimates response counts for the agency mode matrix', () => {
 test('search budget is one for low/medium and two for high', () => {
   assert.equal(getSearchBudget('low'), 1);
   assert.equal(getSearchBudget('medium'), 1);
-  assert.equal(getSearchBudget('high'), 2);
+  assert.equal(getSearchBudget('high'), 1);
   assert.equal(getSearchBudget(undefined), 1);
 });
 

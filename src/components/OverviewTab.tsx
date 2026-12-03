@@ -222,17 +222,15 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
           .slice(0, depth.competitorLimit),
       ]
     : [];
-  const geoTotal = scores?.geo_total ?? 0;
-  const health = getGeoHealth(geoTotal);
+  const discoveryScore = scores?.discovery_score ?? scores?.unbranded_score ?? 0;
+  const brandDefenseScore = scores?.brand_defense_score ?? scores?.branded_score ?? null;
+  const health = getGeoHealth(discoveryScore);
   const healthLabel = health.label;
   const healthTone =
     health.tone === 'critical' ? 'bg-[#f04438] text-white' : 'bg-brand-yellow text-ink';
-  const brandedScore = scores?.branded_score ?? 0;
-  const unbrandedScore = scores?.unbranded_score ?? 0;
-  const replacedRate = scores?.replaced_rate ?? 0;
   const verdict = scores
     ? buildGeoVerdict({
-        geoTotal: scores.geo_total,
+        geoTotal: discoveryScore,
         brandedScore: scores.branded_score,
         unbrandedScore: scores.unbranded_score,
         mentionedRate: scores.mentioned_rate,
@@ -270,15 +268,18 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 rounded-pill bg-white/10 px-3 py-1 text-[11px] font-semibold text-white/80">
                 <Gauge className="h-3.5 w-3.5 text-brand-yellow" />
-                Điểm GEO
+                Điểm khám phá
               </span>
               <span className={`rounded-pill px-3 py-1 text-[11px] font-bold ${healthTone}`}>{healthLabel}</span>
             </div>
             <div className="mt-7 flex items-end gap-2">
               <span className="font-mono text-[64px] font-semibold leading-none tracking-[-0.06em] text-white">
-                {geoTotal.toFixed(1)}
+                {discoveryScore.toFixed(1)}
               </span>
               <span className="mb-2 font-mono text-sm text-white/50">/ 100</span>
+            </div>
+            <div className="mt-2 text-[11px] font-semibold text-white/70">
+              Điểm phòng thủ (khách đã biết): {brandDefenseScore?.toFixed(1) ?? '—'}
             </div>
             <p className="mt-3 max-w-sm text-[13px] font-medium leading-relaxed text-white/85">
               {verdict}
@@ -317,7 +318,7 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
               </button>
             </div>
             <div className="mt-6 border-t border-white/10 pt-4 font-mono text-[11px] text-white/45">
-              0.4 × Technical + 0.6 × Visibility
+              Điểm khám phá = khả năng AI tự gợi ý khi khách chưa biết thương hiệu
             </div>
           </div>
         </div>
@@ -337,24 +338,25 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
             }
           />
           <KpiTile
-            label="Mức độ hiển thị trên AI"
-            value={scores ? scores.visibility_score.toFixed(1) : '—'}
+            label="Điểm khám phá"
+            value={scores ? discoveryScore.toFixed(1) : '—'}
             suffix="/100"
-            note={scores ? `±${scores.visibility_ci_margin.toFixed(1)} · ${scores.valid_responses_count} câu trả lời hợp lệ · ${scores.missing_responses_count} thiếu` : 'Chờ chạy thu thập AI'}
+            note={scores ? `${scores.unbranded_count} câu khách chưa biết · ±${scores.visibility_ci_margin.toFixed(1)}` : 'Chờ chạy thu thập AI'}
             tone="yellow"
             icon={<Eye className="h-4 w-4" />}
           />
           <KpiTile
-            label="Khi người dùng đã biết đến thương hiệu"
-            value={scores?.branded_score !== null && scores?.branded_score !== undefined ? scores.branded_score.toFixed(1) : '—'}
-            note={`${scores?.branded_count ?? 0} câu trả lời hỏi đích danh thương hiệu`}
+            label="Điểm phòng thủ"
+            value={brandDefenseScore !== null ? brandDefenseScore.toFixed(1) : '—'}
+            note={`${scores?.branded_count ?? 0} câu hỏi đích danh thương hiệu`}
             tone="rose"
             icon={<Sparkles className="h-4 w-4" />}
           />
           <KpiTile
-            label="Khi người dùng chưa biết đến thương hiệu"
-            value={scores?.unbranded_score !== null && scores?.unbranded_score !== undefined ? scores.unbranded_score.toFixed(1) : '—'}
-            note={`${scores?.unbranded_count ?? 0} câu trả lời AI phải tự gợi ý`}
+            label="Tỷ lệ được nhắc"
+            value={scores ? scores.mentioned_rate.toFixed(1) : '—'}
+            suffix="%"
+            note={scores ? `${scores.valid_responses_count} câu hợp lệ · ${scores.missing_responses_count} thiếu` : 'Chờ chạy thu thập AI'}
             tone="coral"
             icon={<TrendingUp className="h-4 w-4" />}
           />

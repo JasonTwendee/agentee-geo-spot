@@ -41,6 +41,7 @@ import {
   setKeycloakUserEnabled,
 } from './server/keycloakAdmin.ts';
 import { canAccessAudit } from './server/tenancy.ts';
+import { buildCostReport, costStore } from './server/costStore.ts';
 import {
   estimateResponseCount,
   getAuditLevelConfig,
@@ -49,6 +50,7 @@ import {
   normalizePlatformsForLevel,
 } from './src/lib/auditLevels.ts';
 import { deriveBrandFromUrl } from './src/lib/siteIdentity.ts';
+import { validateQuestionBrandScope } from './src/lib/brandLeak.ts';
 import { computeAuditScores } from './src/lib/scoring.ts';
 import type {
   AIPlatform,
@@ -61,6 +63,7 @@ import type {
 } from './src/types/audit';
 
 const PORT = Number(process.env.PORT) || 3000;
+const APP_PATH = '/app';
 
 function findAccessibleAudit(req: express.Request, id: string): AuditRun | undefined {
   const user = getSessionUser(req);
@@ -151,6 +154,101 @@ async function startServer() {
 
   app.get('/api/admin/orgs', requireSuperAdmin, (_req, res) => {
     res.json({ organizations: orgStore.listOrganizations() });
+  });
+
+  app.get('/api/admin/costs', requireSuperAdmin, (req, res) => {
+    const value = (key: string) =>
+      typeof req.query[key] === 'string' ? String(req.query[key]) : undefined;
+    const limitRaw = Number(req.query.limit);
+    const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(5000, limitRaw)) : 500;
+    res.json(
+      buildCostReport(
+        {
+          from: value('from'),
+          to: value('to'),
+          org_id: value('org_id'),
+          audit_id: value('audit_id'),
+          brand: value('brand'),
+          model: value('model'),
+          provider: value('provider'),
+          purpose: value('purpose'),
+          status: value('status'),
+        },
+        limit
+      )
+    );
+  });
+
+  app.get('/api/admin/costs/pricing', requireSuperAdmin, (_req, res) => {
+    res.json(costStore.getPricing());
+  });
+
+  app.get('/api/admin/costs/export.csv', requireSuperAdmin, (req, res) => {
+    const value = (key: string) =>
+      typeof req.query[key] === 'string' ? String(req.query[key]) : undefined;
+    const report = buildCostReport(
+      {
+        from: value('from'),
+        to: value('to'),
+        org_id: value('org_id'),
+        audit_id: value('audit_id'),
+        brand: value('brand'),
+        model: value('model'),
+        provider: value('provider'),
+        purpose: value('purpose'),
+        status: value('status'),
+      },
+      5000
+    );
+    const csvEscape = (input: unknown) => {
+      const text = String(input ?? '');
+      return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    const header = [
+      'timestamp',
+      'org_id',
+      'audit_id',
+      'brand',
+      'provider',
+      'platform',
+      'model',
+      'purpose',
+      'status',
+      'input_tokens',
+      'output_tokens',
+      'cache_read_tokens',
+      'cache_write_tokens',
+      'web_search_count',
+      'cost_usd',
+      'cost_source',
+      'pricing_version',
+    ];
+    const rows = report.events.map((event) =>
+      [
+        event.timestamp,
+        event.org_id,
+        event.audit_id,
+        event.brand_name,
+        event.provider,
+        event.platform,
+        event.model,
+        event.purpose,
+        event.status,
+        event.usage.input_tokens,
+        event.usage.output_tokens,
+        event.usage.cache_read_tokens ?? 0,
+        event.usage.cache_write_tokens ?? 0,
+        event.usage.web_search_count ?? 0,
+        event.total_cost_usd,
+        event.cost_source,
+        event.pricing_version,
+      ]
+        .map(csvEscape)
+        .join(',')
+    );
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="geospot-costs.csv"');
+    res.send([header.join(','), ...rows].join('\n'));
   });
 
   app.post('/api/admin/orgs', requireSuperAdmin, async (req, res) => {
@@ -582,16 +680,28 @@ async function startServer() {
 
     const sanitized: AuditQuestion[] = incoming
       .filter((q) => q && typeof q.text === 'string' && q.text.trim().length > 0)
-      .map((q, idx) => ({
-        id: q.id || `q-${Date.now()}-${idx + 1}`,
-        text: q.text.trim(),
-        text_vi:
-          typeof q.text_vi === 'string' && q.text_vi.trim() ? q.text_vi.trim() : undefined,
-        category: q.category || 'category',
-        has_brand_name: q.category === 'brand' || q.category === 'comparison',
-        max_level: q.max_level || 'recommended',
-        approved: Boolean(q.approved),
-      }));
+      .map((q, idx) => {
+        const text = q.text.trim();
+        const category = (q.category || 'category') as AuditQuestion['category'];
+        const brandScope = validateQuestionBrandScope({
+          text,
+          category,
+          brandName: run.config.brand_name,
+          brandAliases: run.config.brand_aliases,
+          websiteUrl: run.config.website_url,
+        });
+        return {
+          id: q.id || `q-${Date.now()}-${idx + 1}`,
+          text,
+          text_vi:
+            typeof q.text_vi === 'string' && q.text_vi.trim() ? q.text_vi.trim() : undefined,
+          category,
+          has_brand_name: brandScope.hasBrandName,
+          validation_flags: brandScope.flags.length > 0 ? brandScope.flags : undefined,
+          max_level: q.max_level || 'recommended',
+          approved: Boolean(q.approved) && !brandScope.flags.includes('brand_leak'),
+        };
+      });
 
     const resolvedLevel = inferAuditLevel(run.config);
     const maxQuestions = getAuditLevelConfig(resolvedLevel).question_count;
@@ -738,10 +848,18 @@ async function startServer() {
   app.post('/api/audits/:id/synthesize', async (req, res) => {
     const run = requireAudit(req, res);
     if (!run) return;
+    // Re-synthesis must score the base sample, not treat retry samples as
+    // independent headline responses.
+    const baseRepeat = Math.max(1, run.config.repeat_count || 1);
+    const baseResponses =
+      (run.config.retry_question_count ?? 0) > 0
+        ? run.responses.filter((response) => response.run_index <= baseRepeat)
+        : run.responses;
     const scores = computeAuditScores({
       technicalScore: run.technical?.total_score ?? 0,
       questions: run.questions,
-      responses: run.responses,
+      responses: baseResponses,
+      allResponses: run.responses,
       brandName: run.config.brand_name,
       brandAliases: run.config.brand_aliases,
       competitors: run.config.competitors,
@@ -806,8 +924,8 @@ async function startServer() {
     }
   );
 
-  // HTML routes require a session; hashed assets stay public so the login
-  // redirect never blocks JS/CSS needed after authentication.
+  // Marketing routes are public. The app lives at /app and requires a session;
+  // hashed assets stay public so the login redirect never blocks JS/CSS.
   app.use((req, res, next) => {
     if (req.method !== 'GET') {
       next();
@@ -824,18 +942,37 @@ async function startServer() {
       req.path.startsWith('/node_modules/') ||
       req.path === '/favicon.ico' ||
       req.path === '/robots.txt' ||
+      req.path === '/sitemap.xml' ||
       req.path === '/manifest.webmanifest' ||
       /\.(?:js|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|map)$/i.test(req.path);
     if (isAsset) {
       next();
       return;
     }
-    requirePageAuth(req, res, next);
+
+    // Keep old bookmarks working after moving the workspace to /app.
+    if (/^\/(?:audit-|brand-)/.test(req.path)) {
+      res.redirect(302, `${APP_PATH}${req.originalUrl}`);
+      return;
+    }
+
+    if (req.path === APP_PATH || req.path.startsWith(`${APP_PATH}/`)) {
+      requirePageAuth(req, res, next);
+      return;
+    }
+
+    next();
   });
 
   // Vite middleware in dev, static dist in prod
   const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.resolve('dist'));
   if (!isProd) {
+    // Serve the marketing page through Vite so its HTML transform and HMR work.
+    app.get('/', (req, _res, next) => {
+      req.url = '/landing.html';
+      next();
+    });
+
     // Loaded only in development, so the production image does not need Vite.
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -845,6 +982,12 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve('dist');
+
+    // Keep one canonical URL for each entry point.
+    app.get(['/index.html', '/landing.html'], (_req, res) => {
+      res.redirect('/');
+    });
+
     app.use(
       express.static(distDir, {
         index: false,
@@ -855,8 +998,19 @@ async function startServer() {
         },
       })
     );
-    app.get('*', (_req, res) => {
+
+    const sendLanding = (_req: express.Request, res: express.Response) => {
+      res.sendFile(path.join(distDir, 'landing.html'));
+    };
+    const sendApp = (_req: express.Request, res: express.Response) => {
       res.sendFile(path.join(distDir, 'index.html'));
+    };
+
+    app.get('/', sendLanding);
+    app.get(APP_PATH, sendApp);
+    app.get(`${APP_PATH}/*`, sendApp);
+    app.get('*', (_req, res) => {
+      res.redirect('/');
     });
   }
 

@@ -8,6 +8,7 @@ import {
 import type {
   CrawledPageSummary,
   TechCheckItem,
+  TechCheckResult,
   TechDimensionCode,
   TechDimensionSummary,
   TechnicalAuditResult,
@@ -314,11 +315,19 @@ function parseHtmlPage(url: string, statusCode: number, html: string, baseOrigin
 export async function crawlAndAuditWebsite(params: {
   websiteUrl: string;
   brandName: string;
+  brandAliases?: string[];
   market?: string;
   maxPages?: number;
   onProgress?: (msg: string) => void;
 }): Promise<TechnicalAuditResult> {
-  const { websiteUrl, brandName, market = '', maxPages = 15, onProgress } = params;
+  const {
+    websiteUrl,
+    brandName,
+    brandAliases = [],
+    market = '',
+    maxPages = 15,
+    onProgress,
+  } = params;
   const targetUrl = await validatePublicUrl(websiteUrl);
   const baseOrigin = targetUrl.origin;
 
@@ -789,23 +798,32 @@ export async function crawlAndAuditWebsite(params: {
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]/g, '');
-  const brandKey = normalizeBrandKey(brandName);
+  const brandKeys = Array.from(
+    new Set([brandName, ...brandAliases].map(normalizeBrandKey).filter((key) => key.length >= 3))
+  );
   const pagesMentioningBrand =
-    brandKey.length >= 3
-      ? evalPages.filter((p) =>
-          normalizeBrandKey(`${p.title} ${p.bodyTextSnippet}`).includes(brandKey)
-        )
+    brandKeys.length > 0
+      ? evalPages.filter((p) => {
+          const pageKey = normalizeBrandKey(`${p.title} ${p.bodyTextSnippet}`);
+          return brandKeys.some((key) => pageKey.includes(key));
+        })
       : [];
+  const brandMentionRatio =
+    evalPages.length > 0 ? pagesMentioningBrand.length / evalPages.length : 0;
+  const brandMentionResult: TechCheckResult =
+    brandMentionRatio >= 0.7 ? 'pass' : brandMentionRatio >= 0.3 ? 'partial' : 'fail';
   checks.push({
     id: 'D3-5',
     dimension: 'D3',
     criterion: 'Tên thương hiệu nêu rõ nhất quán trong nội dung',
     description: 'Thương hiệu xuất hiện rõ ràng trong title và nội dung các trang cốt lõi.',
-    result: pagesMentioningBrand.length >= Math.ceil(evalPages.length * 0.7) ? 'pass' : 'partial',
-    score: pagesMentioningBrand.length >= Math.ceil(evalPages.length * 0.7) ? 4 : 2,
+    result: brandMentionResult,
+    score: brandMentionResult === 'pass' ? 4 : brandMentionResult === 'partial' ? 2 : 0,
     max_score: 4,
     evidence_url: homepage.statusCode < 400 ? homepage.url : undefined,
-    evidence_excerpt: `${pagesMentioningBrand.length}/${evalPages.length} trang hợp lệ nêu rõ tên thương hiệu "${brandName}".`,
+    evidence_excerpt: `${pagesMentioningBrand.length}/${evalPages.length} trang hợp lệ nêu rõ tên thương hiệu "${brandName}"${
+      brandAliases.length > 0 ? ` (aliases: ${brandAliases.join(', ')})` : ''
+    }.`,
   });
 
   // D4: Data Density & Information Gain (15 pts)

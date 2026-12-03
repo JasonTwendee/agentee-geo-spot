@@ -4,6 +4,10 @@ import {
   enrichCitationsWithBrandDomain,
   isSelfProviderName,
 } from '../src/lib/scoring.ts';
+import {
+  detectNegativeBrandAbsence,
+  validateQuestionBrandScope,
+} from '../src/lib/brandLeak.ts';
 import { getBusinessTypeGuidance, normalizeBusinessType } from '../src/lib/businessType.ts';
 import { plainTechReason } from '../src/lib/techCopy.ts';
 import type {
@@ -12,11 +16,14 @@ import type {
   AuditQuestion,
   AuditRunConfig,
   AuditScores,
+  BrandMentionType,
   DetectedSiteIdentity,
   LocalBusinessProfile,
+  PositionBasis,
   ReportBlueprint,
   ReportSynthesis,
   ResponseAnalysis,
+  SentimentLabel,
   TechCheckItem,
   VisibilityLevel,
 } from '../src/types/audit';
@@ -882,21 +889,31 @@ Yêu cầu bắt buộc: trả về đúng ${total} phần tử, không thừa k
     const category = validCategories.has(item.category)
       ? (item.category as AuditQuestion['category'])
       : 'category';
-    const hasBrandName = category === 'brand' || category === 'comparison';
     const maxLevel = validMaxLevels.has(item.max_level)
       ? (item.max_level as VisibilityLevel)
       : 'recommended';
+    const text = item.text.trim();
+    const brandScope = validateQuestionBrandScope({
+      text,
+      category,
+      brandName: config.brand_name,
+      brandAliases: config.brand_aliases,
+      websiteUrl: config.website_url,
+    });
     return {
       id: `q-${Date.now()}-${idx + 1}`,
-      text: item.text.trim(),
+      text,
       text_vi:
         typeof item.text_vi === 'string' && item.text_vi.trim()
           ? item.text_vi.trim()
           : undefined,
       category,
-      has_brand_name: hasBrandName,
+      has_brand_name: brandScope.hasBrandName,
+      validation_flags: brandScope.flags.length > 0 ? brandScope.flags : undefined,
       max_level: maxLevel,
-      approved: true,
+      // A leaked brand in an unbranded question must never silently run.
+      // The user has to edit the question or regenerate the set first.
+      approved: !brandScope.flags.includes('brand_leak'),
     };
   });
   if (questionsCacheKey && questions.length > 0) {
@@ -1096,7 +1113,7 @@ export async function collectSingleAIResponse(params: {
       ? process.env.OPENROUTER_SEARCH_MODEL || process.env.DEEPSEEK_MODEL || DEEPSEEK_SEARCH_MODEL
       : process.env.DEEPSEEK_MODEL || DEEPSEEK_SEARCH_MODEL;
   const responseCacheKey = aiCache.hashKey({
-    v: 5,
+    v: 6,
     auditLevel: auditLevel.trim().toLowerCase(),
     orgId,
     platform,
@@ -1202,6 +1219,7 @@ export async function collectSingleAIResponse(params: {
         citations: await resolveAndVerifyCitations(rawCitations, websiteUrl),
         tokens_in: usage?.promptTokenCount ?? 0,
         tokens_out: usage?.candidatesTokenCount ?? 0,
+        cache_read_tokens: usage?.cachedContentTokenCount ?? 0,
         latency_ms: latencyMs,
         status: rawText ? 'success' : 'error',
         error_message: rawText ? undefined : 'Gemini trả về phản hồi rỗng.',
@@ -1345,7 +1363,13 @@ export async function collectSingleAIResponse(params: {
         }
       }
 
-      const usage = resp.usage as { input_tokens?: number; output_tokens?: number } | undefined;
+      const usage = resp.usage as
+        | {
+            input_tokens?: number;
+            output_tokens?: number;
+            input_tokens_details?: { cached_tokens?: number };
+          }
+        | undefined;
       const outputText = typeof resp.output_text === 'string' ? resp.output_text : '';
 
       const result: AIResponseRecord = {
@@ -1359,6 +1383,7 @@ export async function collectSingleAIResponse(params: {
         citations: await resolveAndVerifyCitations(rawCitations, websiteUrl),
         tokens_in: usage?.input_tokens ?? 0,
         tokens_out: usage?.output_tokens ?? 0,
+        cache_read_tokens: usage?.input_tokens_details?.cached_tokens ?? 0,
         latency_ms: Date.now() - startedAt,
         status: 'success',
       };
@@ -1422,7 +1447,12 @@ export async function collectSingleAIResponse(params: {
                   }>;
                 };
               }>;
-              usage?: { prompt_tokens?: number; completion_tokens?: number };
+              usage?: {
+                prompt_tokens?: number;
+                completion_tokens?: number;
+                cost?: number;
+                prompt_tokens_details?: { cached_tokens?: number };
+              };
             };
           })
         );
@@ -1450,6 +1480,8 @@ export async function collectSingleAIResponse(params: {
             citations: await resolveAndVerifyCitations(rawCitations, websiteUrl),
             tokens_in: res.usage?.prompt_tokens ?? 0,
             tokens_out: res.usage?.completion_tokens ?? 0,
+            cache_read_tokens: res.usage?.prompt_tokens_details?.cached_tokens ?? 0,
+            provider_cost_usd: res.usage?.cost,
             latency_ms: Date.now() - startedAt,
             status: 'success',
           };
@@ -1557,6 +1589,12 @@ export async function collectSingleAIResponse(params: {
             citations: await resolveAndVerifyCitations(rawCitations, websiteUrl),
             tokens_in: msgResp.usage?.input_tokens ?? 0,
             tokens_out: msgResp.usage?.output_tokens ?? 0,
+            cache_read_tokens:
+              (msgResp.usage as { cache_read_input_tokens?: number } | undefined)
+                ?.cache_read_input_tokens ?? 0,
+            cache_write_tokens:
+              (msgResp.usage as { cache_creation_input_tokens?: number } | undefined)
+                ?.cache_creation_input_tokens ?? 0,
             latency_ms: Date.now() - startedAt,
             status: 'success',
           };
@@ -1632,6 +1670,9 @@ export async function collectSingleAIResponse(params: {
             citations: await resolveAndVerifyCitations(rawCitations, websiteUrl),
             tokens_in: rResp.usage?.input_tokens ?? 0,
             tokens_out: rResp.usage?.output_tokens ?? 0,
+            cache_read_tokens:
+              (rResp.usage as { input_tokens_details?: { cached_tokens?: number } } | undefined)
+                ?.input_tokens_details?.cached_tokens ?? 0,
             latency_ms: Date.now() - startedAt,
             status: 'success',
           };
@@ -1725,6 +1766,9 @@ export async function collectSingleAIResponse(params: {
         ),
         tokens_in: resp.usage?.prompt_tokens ?? 0,
         tokens_out: resp.usage?.completion_tokens ?? 0,
+        cache_read_tokens:
+          (resp.usage as { prompt_tokens_details?: { cached_tokens?: number } } | undefined)
+            ?.prompt_tokens_details?.cached_tokens ?? 0,
         latency_ms: Date.now() - startedAt,
         status: rawText ? 'success' : 'error',
         error_message: rawText ? undefined : 'DeepSeek trả về phản hồi rỗng.',
@@ -1778,6 +1822,9 @@ export async function collectSingleAIResponse(params: {
     const seenCitationUrls = new Set<string>();
     let totalTokensIn = 0;
     let totalTokensOut = 0;
+    let totalCacheRead = 0;
+    let totalCacheWrite = 0;
+    let totalWebSearches = 0;
     let completedAnyTurn = false;
     let lastErr: unknown;
 
@@ -1791,24 +1838,30 @@ export async function collectSingleAIResponse(params: {
         const localSeenUrls = new Set<string>();
         let localTokensIn = 0;
         let localTokensOut = 0;
+        let localCacheRead = 0;
+        let localCacheWrite = 0;
+        let localWebSearches = 0;
 
         try {
-          const messages: Array<{ role: 'user' | 'assistant'; content: unknown }> = [
+          let messages: Array<{ role: 'user' | 'assistant'; content: unknown }> = [
             { role: 'user', content: collectionPrompt },
           ];
-          // Cost guard: one paid search per call is enough for Low/Medium;
-          // only High (budget 2) may continue a cut-off turn.
-          const maxContinuations = effectiveSearchBudget >= 2 ? 2 : 1;
+          // One paid search on the first request. If the answer is cut off,
+          // the continuation is text-only so it cannot trigger more searches.
+          const maxContinuations = 1;
 
           for (let turnIdx = 0; turnIdx <= maxContinuations; turnIdx++) {
+            const useWebSearch = turnIdx === 0;
             const resp = await schedulePlatformCall('claude', () =>
               withRetry(() =>
                 postAnthropicMessages({
                   anthropicKey,
                   model,
-                  maxTokens: 2000,
+                  maxTokens: useWebSearch ? 2500 : 1200,
                   systemText: COLLECT_SYSTEM_INSTRUCTION,
-                  tools: [{ type: toolType, name: 'web_search', max_uses: effectiveSearchBudget }],
+                  tools: useWebSearch
+                    ? [{ type: toolType, name: 'web_search', max_uses: 1 }]
+                    : undefined,
                   messages,
                   disableThinking: canDisableAnthropicThinking(model),
                 })
@@ -1827,9 +1880,20 @@ export async function collectSingleAIResponse(params: {
               }
             }
 
-            const usage = resp.usage as { input_tokens?: number; output_tokens?: number } | undefined;
+            const usage = resp.usage as
+              | {
+                  input_tokens?: number;
+                  output_tokens?: number;
+                  cache_creation_input_tokens?: number;
+                  cache_read_input_tokens?: number;
+                  server_tool_use?: { web_search_requests?: number };
+                }
+              | undefined;
             localTokensIn += usage?.input_tokens ?? 0;
             localTokensOut += usage?.output_tokens ?? 0;
+            localCacheRead += usage?.cache_read_input_tokens ?? 0;
+            localCacheWrite += usage?.cache_creation_input_tokens ?? 0;
+            localWebSearches += usage?.server_tool_use?.web_search_requests ?? 0;
 
             const stopReason = typeof resp.stop_reason === 'string' ? resp.stop_reason : undefined;
             const continuationKind = shouldContinueAnthropicTurn(stopReason, turnIdx, maxContinuations);
@@ -1837,13 +1901,19 @@ export async function collectSingleAIResponse(params: {
               break;
             }
 
-            messages.push({ role: 'assistant', content: contentBlocks });
-            if (continuationKind === 'max_tokens') {
-              messages.push({
+            // Do not send raw tool-use blocks back without a tool definition.
+            // Build a text-only follow-up from the partial answer + sources.
+            const partialText = localTurnTexts.join('\n').trim().slice(-6000);
+            const sourceHint = localCitations
+              .slice(0, 10)
+              .map((citation) => citation.url)
+              .join('\n');
+            messages = [
+              {
                 role: 'user',
-                content: 'Hãy hoàn tất nốt phần danh sách/câu trả lời còn thiếu thật ngắn gọn từ chỗ bị dừng.',
-              });
-            }
+                content: `${collectionPrompt}\n\nPhần trả lời đã có:\n${partialText}\n\nNguồn đã dùng:\n${sourceHint}\n\nHãy hoàn tất phần còn thiếu thật ngắn gọn từ chỗ bị dừng; không cần tìm kiếm thêm.`,
+              },
+            ];
           }
 
           turnTexts.push(...localTurnTexts);
@@ -1855,6 +1925,9 @@ export async function collectSingleAIResponse(params: {
           }
           totalTokensIn += localTokensIn;
           totalTokensOut += localTokensOut;
+          totalCacheRead += localCacheRead;
+          totalCacheWrite += localCacheWrite;
+          totalWebSearches += localWebSearches;
           completedAnyTurn = true;
           markAnthropicPreferredModel(anthropicKey, model);
           modelSucceeded = true;
@@ -1891,6 +1964,9 @@ export async function collectSingleAIResponse(params: {
       citations: await resolveAndVerifyCitations(rawCitations, websiteUrl),
       tokens_in: totalTokensIn,
       tokens_out: totalTokensOut,
+      cache_read_tokens: totalCacheRead,
+      cache_write_tokens: totalCacheWrite,
+      web_search_count: totalWebSearches,
       latency_ms: Date.now() - startedAt,
       status: rawResponse ? 'success' : 'error',
       error_message: rawResponse ? undefined : 'Claude trả về phản hồi rỗng.',
@@ -1925,7 +2001,7 @@ export async function classifyAIResponseWithLLM(params: {
   const { questionText, responseRecord, config, orgId = '' } = params;
 
   const classCacheKey = aiCache.hashKey({
-    v: 4,
+    v: 5,
     orgId,
     brand: config.brand_name,
     aliases: config.brand_aliases,
@@ -2003,6 +2079,13 @@ ${questionText}
 Câu trả lời của AI:
 ${responseRecord.raw_response.slice(0, 4500)}
 
+Định nghĩa brand_mention_type:
+- none: Thương hiệu không xuất hiện trong câu trả lời.
+- negative_absence: AI nói thương hiệu KHÔNG có/không được liệt kê/không tìm thấy/không nằm trong danh sách. Đây KHÔNG phải là được nhắc tới; brand_mentioned phải là false.
+- neutral_listing: Thương hiệu chỉ xuất hiện trong một danh sách hoặc đoạn văn, không có lời khuyên.
+- evaluated: AI phân tích ưu/nhược điểm hoặc năng lực thương hiệu nhưng không khuyên rõ.
+- recommended: AI chủ động đề xuất thương hiệu cho nhu cầu của người hỏi.
+
 Định nghĩa visibility_level:
 - recommended: AI chủ động đề xuất thương hiệu cho nhu cầu của người hỏi.
 - evaluated: AI phân tích ưu/nhược điểm hoặc năng lực thương hiệu một cách có nội dung nhưng không khuyên rõ.
@@ -2012,15 +2095,30 @@ ${responseRecord.raw_response.slice(0, 4500)}
 - source_only: Website được trích làm nguồn nhưng tên thương hiệu không xuất hiện trong câu trả lời.
 - absent: Không xuất hiện cả tên lẫn nguồn.
 
+Định nghĩa recommendation_strength:
+- 0: chỉ nhắc tên, so sánh trung tính, hoặc không đủ thông tin.
+- 1: có trong danh sách nhà cung cấp nhưng không khuyên.
+- 2: đề xuất không xếp hạng ("có thể cân nhắc", "là lựa chọn tốt").
+- 3: chọn rõ ràng, xếp #1 hoặc "phù hợp nhất cho nhu cầu này".
+
 Quy tắc:
 - Nếu không chắc chắn giữa 2 mức, chọn mức thấp hơn và hạ confidence (< 0.75).
+- Nếu brand_mention_type = negative_absence thì brand_mentioned = false và visibility_level = absent (hoặc source_only nếu website được trích).
+- brand_mentioned chỉ được true với neutral_listing, evaluated hoặc recommended.
+- position_basis = explicit_rank chỉ khi thương hiệu nằm trong danh sách đánh số hoặc câu "top N"; nếu chỉ là thứ tự xuất hiện trong đoạn văn thì position_basis = none và brand_position = null.
+- brand_position: thứ hạng số nguyên của "${config.brand_name}" trong danh sách đánh số (1..10), hoặc null nếu không xếp hạng.
+- is_top3 / is_top5 / is_top10: true nếu "${config.brand_name}" nằm tương ứng trong Top 3, Top 5, Top 10 của một danh sách đánh số rõ ràng.
+- sentiment: positive | neutral | mixed | negative | insufficient_info. Dùng insufficient_info khi AI nói thiếu dữ liệu/không tìm thấy thông tin; KHÔNG coi đó là negative.
+- information_gap_attributes: các câu AI nói thiếu dữ liệu, chưa công bố, không tìm thấy. KHÔNG đưa các câu này vào negative_attributes.
 - providers_listed: trích xuất tối đa 10 công ty/nhà cung cấp được nhắc tới (gồm cả thương hiệu nếu có) với position từ 1 đến 10 theo thứ tự xuất hiện/xếp hạng.
-- brand_position: thứ hạng số nguyên của "${config.brand_name}" trong danh sách (1..10), hoặc null nếu không xếp hạng.
-- is_top3 / is_top5 / is_top10: true nếu "${config.brand_name}" nằm tương ứng trong Top 3, Top 5, Top 10.
 - evidence_quote: trích nguyên văn ngắn nhất (1 câu, <= 120 ký tự) từ câu trả lời của AI (ưu tiên câu nhắc thương hiệu; nếu thương hiệu vắng mặt thì trích câu nêu tên các đơn vị Top đầu được AI gợi ý; KHÔNG tự viết "Không có thông tin...").`;
 
   type RawClassification = {
     brand_mentioned?: boolean;
+    brand_mention_type?: string;
+    recommendation_strength?: number;
+    position_basis?: string;
+    sentiment?: string;
     brand_position?: number | null;
     visibility_level?: string;
     is_top3?: boolean;
@@ -2030,6 +2128,7 @@ Quy tắc:
     answer_type?: string;
     positive_attributes?: string[];
     negative_attributes?: string[];
+    information_gap_attributes?: string[];
     evidence_quote?: string;
     confidence?: number;
   };
@@ -2064,6 +2163,10 @@ Quy tắc:
                   type: Type.OBJECT,
                   properties: {
                     brand_mentioned: { type: Type.BOOLEAN },
+                    brand_mention_type: { type: Type.STRING },
+                    recommendation_strength: { type: Type.INTEGER },
+                    position_basis: { type: Type.STRING },
+                    sentiment: { type: Type.STRING },
                     brand_position: { type: Type.INTEGER, nullable: true },
                     visibility_level: { type: Type.STRING },
                     is_top3: { type: Type.BOOLEAN },
@@ -2087,6 +2190,10 @@ Quy tắc:
                       items: { type: Type.STRING },
                     },
                     negative_attributes: {
+                      type: Type.ARRAY,
+                      items: { type: Type.STRING },
+                    },
+                    information_gap_attributes: {
                       type: Type.ARRAY,
                       items: { type: Type.STRING },
                     },
@@ -2123,7 +2230,7 @@ Quy tắc:
 
   if (!parsed) {
     const fallbackText = await callFallbackJsonProvider(
-      `${prompt}\n\nTrả về JSON object với các trường: brand_mentioned (boolean), brand_position (number|null), visibility_level (string), is_top3 (boolean), is_top5 (boolean), is_top10 (boolean), providers_listed ([{name, position, recommended}] tối đa 10 mục), answer_type ("recommendation"|"comparison"|"informational"|"directory"|"other"), positive_attributes (string[]), negative_attributes (string[]), evidence_quote (string), confidence (number 0..1).`
+      `${prompt}\n\nTrả về JSON object với các trường: brand_mentioned (boolean), brand_mention_type ("none"|"negative_absence"|"neutral_listing"|"evaluated"|"recommended"), recommendation_strength (0..3), position_basis ("explicit_rank"|"none"), sentiment ("positive"|"neutral"|"mixed"|"negative"|"insufficient_info"), brand_position (number|null), visibility_level (string), is_top3 (boolean), is_top5 (boolean), is_top10 (boolean), providers_listed ([{name, position, recommended}] tối đa 10 mục), answer_type ("recommendation"|"comparison"|"informational"|"directory"|"other"), positive_attributes (string[]), negative_attributes (string[]), information_gap_attributes (string[]), evidence_quote (string), confidence (number 0..1).`
     );
     if (fallbackText) {
       try {
@@ -2138,8 +2245,44 @@ Quy tắc:
     return buildDeterministicFallbackAnalysis({ responseRecord, config });
   }
 
-  // Reconcile deterministic matching with LLM semantic output
-  const finalBrandMentioned = codeBrandMentioned || Boolean(parsed.brand_mentioned);
+  // Reconcile deterministic matching with LLM semantic output.
+  // A negative absence ("Twendee is not listed") is not a brand mention.
+  const negativeAbsence = detectNegativeBrandAbsence(
+    responseRecord.raw_response,
+    config.brand_name,
+    config.brand_aliases
+  );
+  const validMentionTypes = new Set<BrandMentionType>([
+    'none',
+    'negative_absence',
+    'neutral_listing',
+    'evaluated',
+    'recommended',
+  ]);
+  let brandMentionType: BrandMentionType = validMentionTypes.has(
+    parsed.brand_mention_type as BrandMentionType
+  )
+    ? (parsed.brand_mention_type as BrandMentionType)
+    : 'none';
+
+  if (negativeAbsence) {
+    brandMentionType = 'negative_absence';
+  } else if (
+    brandMentionType === 'none' &&
+    (codeBrandMentioned || Boolean(parsed.brand_mentioned))
+  ) {
+    brandMentionType =
+      parsed.visibility_level === 'recommended'
+        ? 'recommended'
+        : parsed.visibility_level === 'evaluated' ||
+            parsed.visibility_level === 'positioned'
+          ? 'evaluated'
+          : 'neutral_listing';
+  }
+
+  const finalBrandMentioned =
+    brandMentionType !== 'none' && brandMentionType !== 'negative_absence';
+
   const validLevels = new Set<VisibilityLevel>([
     'recommended',
     'evaluated',
@@ -2166,12 +2309,21 @@ Quy tắc:
     isSelfProviderName(p.name, config.brand_name, config.brand_aliases)
   );
 
+  const explicitRankAllowed = parsed.position_basis !== 'none';
   const brandPos =
-    finalBrandMentioned && typeof parsed.brand_position === 'number' && parsed.brand_position > 0
+    finalBrandMentioned &&
+    explicitRankAllowed &&
+    typeof parsed.brand_position === 'number' &&
+    parsed.brand_position > 0
       ? parsed.brand_position
-      : finalBrandMentioned && matchedSelfProvider && matchedSelfProvider.position > 0
-      ? matchedSelfProvider.position
-      : null;
+      : finalBrandMentioned &&
+          explicitRankAllowed &&
+          matchedSelfProvider &&
+          matchedSelfProvider.position > 0
+        ? matchedSelfProvider.position
+        : null;
+  const positionBasis: PositionBasis =
+    finalBrandMentioned && brandPos !== null ? 'explicit_rank' : 'none';
 
   const isTop3 =
     finalBrandMentioned && (Boolean(parsed.is_top3) || (brandPos !== null && brandPos <= 3));
@@ -2190,8 +2342,49 @@ Quy tắc:
     'other',
   ]);
 
+  const fallbackStrength =
+    brandMentionType === 'recommended'
+      ? brandPos === 1
+        ? 3
+        : 2
+      : brandMentionType === 'evaluated'
+        ? 1
+        : 0;
+  const recommendationStrength = finalBrandMentioned
+    ? Math.min(
+        3,
+        Math.max(
+          0,
+          Math.round(
+            typeof parsed.recommendation_strength === 'number'
+              ? parsed.recommendation_strength
+              : fallbackStrength
+          )
+        )
+      )
+    : 0;
+
+  const validSentiments = new Set<SentimentLabel>([
+    'positive',
+    'neutral',
+    'mixed',
+    'negative',
+    'insufficient_info',
+  ]);
+  const sentiment: SentimentLabel = validSentiments.has(parsed.sentiment as SentimentLabel)
+    ? (parsed.sentiment as SentimentLabel)
+    : brandMentionType === 'negative_absence'
+      ? 'negative'
+      : finalBrandMentioned
+        ? 'neutral'
+        : 'insufficient_info';
+
   const analysisResult: ResponseAnalysis = {
     brand_mentioned: finalBrandMentioned,
+    brand_mention_type: brandMentionType,
+    recommendation_strength: recommendationStrength,
+    position_basis: positionBasis,
+    sentiment,
     brand_position: brandPos,
     visibility_level: level,
     is_top3: isTop3,
@@ -2206,6 +2399,7 @@ Quy tắc:
     brand_attributes: {
       positive: parsed.positive_attributes ?? [],
       negative: parsed.negative_attributes ?? [],
+      information_gap: parsed.information_gap_attributes ?? [],
     },
     evidence_quote: (parsed.evidence_quote || responseRecord.raw_response.slice(0, 120)).slice(0, 160),
     confidence:
@@ -2260,12 +2454,14 @@ ${
 }
 
 Số liệu tổng hợp (đã tính bằng code):
-- GEO Total Score: ${scores.geo_total}/100
-- Technical Readiness: ${scores.technical_score}/100
-- Visibility Score: ${scores.visibility_score}/100 (±${scores.visibility_ci_margin})
-- Điểm khi người dùng đã biết đến thương hiệu: ${scores.branded_score ?? 'N/A'} (${scores.branded_count} mẫu)
-- Điểm khi người dùng chưa biết đến thương hiệu (AI phải tự gợi ý): ${scores.unbranded_score ?? 'N/A'} (${scores.unbranded_count} mẫu)
-- Tỷ lệ được nhắc tới: ${scores.mentioned_rate}% | Được gợi ý: ${scores.recommended_rate}% | Top 3: ${scores.top3_rate}% | Top 5: ${scores.top5_rate}% | Top 10: ${scores.top10_rate}% | Trích nguồn: ${scores.cited_rate}% | Bị đối thủ thay thế: ${scores.replaced_rate}%
+- Điểm khám phá (khách chưa biết thương hiệu, AI phải tự gợi ý): ${scores.discovery_score ?? scores.unbranded_score ?? 0}/100 (${scores.unbranded_count} mẫu)
+- Điểm phòng thủ (khách đã biết thương hiệu): ${scores.brand_defense_score ?? scores.branded_score ?? 'N/A'} (${scores.branded_count} mẫu)
+- Điểm kỹ thuật: ${scores.technical_score}/100
+- Điểm GEO cũ (chỉ tham chiếu nội bộ, không dùng làm headline): ${scores.geo_total}/100
+- Khoảng dao động 95% của điểm hiển thị: ±${scores.visibility_ci_margin}
+- Khi khách CHƯA biết thương hiệu: được nhắc ${scores.unbranded_mentioned_rate ?? 0}% | được gợi ý ${scores.unbranded_recommended_rate ?? 0}% (${scores.unbranded_count} mẫu)
+- Khi khách ĐÃ biết thương hiệu: được nhắc ${scores.branded_mentioned_rate ?? 0}% | được gợi ý ${scores.branded_recommended_rate ?? 0}% (${scores.branded_count} mẫu)
+- Toàn bộ mẫu: được nhắc ${scores.mentioned_rate}% | được gợi ý ${scores.recommended_rate}% | Top 3: ${scores.top3_rate}% | Top 5: ${scores.top5_rate}% | Top 10: ${scores.top10_rate}% | Trích nguồn: ${scores.cited_rate}% | Bị đối thủ thay thế: ${scores.replaced_rate}%
 - Điểm theo nền tảng: ${scores.by_platform.map((p) => `${p.label}: ${p.score}`).join('; ')}
 - Điểm theo nhóm câu hỏi: ${scores.by_category.map((c) => `${c.label}: ${c.score}`).join('; ')}
 - Bảng đối thủ (đã lọc nguồn/directory, gộp tên gần giống): ${
@@ -2309,6 +2505,7 @@ ${failedTechChecks
 
 Quy tắc bắt buộc khi viết:
 - Viết cho người không chuyên: câu ngắn, giải thích bằng ngôn ngữ thường. Không dùng mã D1–D6 trong executive_summary, top_findings, weaknesses, competitor_analysis. Nếu cần bằng chứng kỹ thuật, để ở cuối câu trong ngoặc, ví dụ "(Chi tiết kỹ thuật: phần D3 đạt 0/4 — thiếu dữ liệu đánh giá/dịch vụ)."
+- Khi nói về nhóm "khách chưa biết thương hiệu", chỉ dùng đúng tỷ lệ của nhóm đó (unbranded). Không lấy tỷ lệ toàn bộ mẫu gán cho nhóm unbranded; không nói "trong 35 câu chưa biết, AI nhắc 20%" nếu tỷ lệ unbranded là 0%.
 - Khi gọi tên mức điểm, dùng đúng thang: 0–39 "yếu", 40–54 "cần cải thiện", 55–74 "khá", 75–100 "tốt". Không gọi điểm từ 75 trở lên là "trung bình".
 - Không dùng câu chung chung như "cần cải thiện nội dung" hoặc "tăng cường hiện diện". Mỗi nhận định phải gắn với số liệu, câu hỏi hoặc trích dẫn cụ thể.
 - Không trích nguyên văn tiếng Anh trong weaknesses/summary; diễn giải sang tiếng Việt, chỉ giữ tên riêng và thuật ngữ thật cần (AI, GEO, Top 3/5/10, schema).
@@ -2326,7 +2523,7 @@ Quy tắc bắt buộc khi viết:
 - Khi đề xuất cập nhật năm/dateModified, dùng năm hiện tại (${new Date().getFullYear()}), không dùng năm cũ.
 
 Yêu cầu đầu ra JSON:
-- executive_summary: 2-3 đoạn ngắn, mỗi đoạn cách nhau bằng hai ký tự xuống dòng (\n\n), tổng kết tình trạng sức khỏe AI, nêu rõ sự chênh lệch giữa "khi người dùng đã biết đến thương hiệu" và "khi người dùng chưa biết đến thương hiệu", giữa "điểm kỹ thuật" và "mức độ hiển thị trên AI". Ngôn ngữ chính là tiếng Việt; chỉ giữ thuật ngữ chuyên ngành tiếng Anh khi thật cần (GEO, AI, IAB, Top 3/5/10, Schema, robots.txt). Các cụm Technical Readiness, AI Visibility, Action Plan phải viết là "Điểm kỹ thuật", "Mức độ hiển thị trên AI", "Kế hoạch hành động". Không dùng Branded/Unbranded.
+- executive_summary: 2-3 đoạn ngắn, mỗi đoạn cách nhau bằng hai ký tự xuống dòng (\n\n), tổng kết tình trạng sức khỏe AI, nêu rõ sự chênh lệch giữa "khi người dùng đã biết đến thương hiệu" và "khi người dùng chưa biết đến thương hiệu", giữa "điểm kỹ thuật" và "Điểm khám phá". Ngôn ngữ chính là tiếng Việt; chỉ giữ thuật ngữ chuyên ngành tiếng Anh khi thật cần (GEO, AI, IAB, Top 3/5/10, Schema, robots.txt). Các cụm Technical Readiness, AI Visibility, Action Plan phải viết là "Điểm kỹ thuật", "Điểm khám phá", "Kế hoạch hành động". Không dùng Branded/Unbranded, không gọi "điểm GEO tổng" là chỉ số chính.
 - top_findings: 3 phát hiện quan trọng nhất gắn với số liệu thật, viết dễ hiểu.
 - strengths: 2-4 điểm mạnh cần giữ.
 - weaknesses: 2-4 điểm yếu cốt lõi, mỗi điểm yếu 2-3 câu theo hướng dẫn ở trên; không đặt mã D1–D6 ở đầu câu.

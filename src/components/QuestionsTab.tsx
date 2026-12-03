@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Languages, Play, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { CATEGORY_LABELS, VISIBILITY_LEVEL_LABELS } from '../lib/scoring';
+import { validateQuestionBrandScope } from '../lib/brandLeak';
 import { getAuditLevelConfig, inferAuditLevel } from '../lib/auditLevels';
 import type {
   AuditQuestion,
@@ -57,6 +58,15 @@ export function QuestionsTab({
         ? 'Dịch lại'
         : 'Dịch sang tiếng Việt';
 
+  const brandScopeFor = (text: string, category: QuestionCategory) =>
+    validateQuestionBrandScope({
+      text,
+      category,
+      brandName: audit.config.brand_name,
+      brandAliases: audit.config.brand_aliases,
+      websiteUrl: audit.config.website_url,
+    });
+
   const updateItem = (id: string, patch: Partial<AuditQuestion>) => {
     setDraft((prev) =>
       prev.map((q) => {
@@ -65,7 +75,12 @@ export function QuestionsTab({
         if (patch.text !== undefined) {
           next.text_vi = undefined;
         }
-        next.has_brand_name = next.category === 'brand' || next.category === 'comparison';
+        const scope = brandScopeFor(next.text, next.category);
+        next.has_brand_name = scope.hasBrandName;
+        next.validation_flags = scope.flags.length > 0 ? scope.flags : undefined;
+        if (scope.flags.includes('brand_leak')) {
+          next.approved = false;
+        }
         return next;
       })
     );
@@ -81,13 +96,15 @@ export function QuestionsTab({
   const addCustomQuestion = () => {
     const trimmed = newText.trim();
     if (!trimmed || draft.length >= maxQuestions) return;
+    const scope = brandScopeFor(trimmed, newCategory);
     const item: AuditQuestion = {
       id: `q-custom-${Date.now()}`,
       text: trimmed,
       category: newCategory,
-      has_brand_name: newCategory === 'brand' || newCategory === 'comparison',
+      has_brand_name: scope.hasBrandName,
+      validation_flags: scope.flags.length > 0 ? scope.flags : undefined,
       max_level: newMaxLevel,
-      approved: true,
+      approved: !scope.flags.includes('brand_leak'),
     };
     setDraft((prev) => [...prev, item]);
     setNewText('');
@@ -297,6 +314,16 @@ export function QuestionsTab({
                       <option value="positioned">Tối đa: {VISIBILITY_LEVEL_LABELS.positioned}</option>
                     </select>
                   </div>
+                  {question.validation_flags?.includes('brand_leak') && (
+                    <div className="mt-2 rounded-md bg-rose-light px-2 py-1 text-[10px] font-semibold text-[#600000]">
+                      Câu chưa biết thương hiệu đang chứa tên/website/sản phẩm của thương hiệu. Sửa câu hỏi hoặc đổi nhóm trước khi chạy.
+                    </div>
+                  )}
+                  {question.validation_flags?.includes('missing_brand') && (
+                    <div className="mt-2 rounded-md bg-yellow-light px-2 py-1 text-[10px] font-semibold text-[#6b4e00]">
+                      Câu đã biết thương hiệu nhưng chưa nêu tên thương hiệu. Kiểm tra lại nội dung.
+                    </div>
+                  )}
                 </div>
                 <button
                   type="button"

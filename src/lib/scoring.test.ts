@@ -221,7 +221,12 @@ test('computeAuditScores separates branded vs unbranded, excludes failed calls, 
   assert.equal(scores.missing_responses_count, 1);
   assert.equal(scores.branded_score, 100);
   assert.equal(scores.unbranded_score, 0);
+  assert.equal(scores.discovery_score, 0);
+  assert.equal(scores.brand_defense_score, 100);
   assert.equal(scores.visibility_score, 50);
+  // Share of voice is 1 self mention / 3 total brand mentions (self + FPT + TMA).
+  assert.equal(scores.mention_share, 33.3);
+  assert.equal(scores.recommendation_share, 33.3);
   // GEO Total = 0.4 * 50 + 0.6 * 50 = 50
   assert.equal(scores.geo_total, 50);
   assert.equal(scores.replaced_rate, 50);

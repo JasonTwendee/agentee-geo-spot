@@ -125,7 +125,8 @@ function appBaseUrl(): string {
 
 function safeReturnTo(value: unknown): string {
   const raw = typeof value === 'string' ? value : '';
-  if (!raw.startsWith('/') || raw.startsWith('//')) return '/';
+  // The public landing page owns `/`; authenticated users belong in `/app`.
+  if (!raw.startsWith('/') || raw.startsWith('//')) return '/app';
   return raw;
 }
 

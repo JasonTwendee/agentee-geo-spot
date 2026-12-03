@@ -85,6 +85,30 @@ test('buildCollectionQueryPrompt appends unbiased Top 10 prompt for non-brand qu
   assert.ok(!catPrompt.includes('Twendee'));
 });
 
+test('buildCollectionQueryPrompt never leaks entity context into unbranded questions', () => {
+  const question: AuditQuestion = {
+    id: 'q-unbranded',
+    text: 'Top công ty phát triển phần mềm tại Việt Nam?',
+    category: 'category',
+    has_brand_name: false,
+    max_level: 'recommended',
+    approved: true,
+  };
+
+  const prompt = buildCollectionQueryPrompt(question, 'Việt Nam – Tiếng Việt', {
+    brandName: 'Twendee',
+    websiteUrl: 'https://twendeesoft.com',
+    address: 'TP.HCM',
+    industry: 'Phát triển phần mềm',
+    market: 'Việt Nam – Tiếng Việt',
+  });
+
+  assert.match(prompt, /Top 10/);
+  assert.ok(!prompt.includes('Twendee'));
+  assert.ok(!prompt.includes('twendeesoft'));
+  assert.ok(!prompt.includes('TP.HCM'));
+});
+
 test('buildCollectionQueryPrompt grounds brand questions in entity context', () => {
   const question: AuditQuestion = {
     id: 'q-brand-entity',
@@ -171,6 +195,41 @@ test('buildDeterministicFallbackAnalysis scores brand mention and citation clean
   assert.equal(analysis.visibility_level, 'linked');
 });
 
+test('fallback analysis does not count negative absence as a brand mention', () => {
+  const config: AuditRunConfig = {
+    website_url: 'https://twendee.vn',
+    brand_name: 'Twendee',
+    brand_aliases: ['Twendee Software'],
+    competitors: ['FPT Software'],
+    market: 'Vietnam',
+    industry: 'Software',
+    question_count: 10,
+    repeat_count: 1,
+    platforms: ['chatgpt'],
+    max_crawl_pages: 10,
+  };
+  const resp: AIResponseRecord = {
+    id: 'r-negative',
+    question_id: 'q-negative',
+    platform: 'chatgpt',
+    model: 'gpt-4o-mini',
+    run_index: 1,
+    timestamp: new Date().toISOString(),
+    raw_response:
+      'Các nhà cung cấp phù hợp gồm FPT Software và TMA Solutions. Twendee không có trong danh sách.',
+    citations: [],
+    tokens_in: 10,
+    tokens_out: 20,
+    latency_ms: 500,
+    status: 'success',
+  };
+
+  const analysis = buildDeterministicFallbackAnalysis({ responseRecord: resp, config });
+  assert.equal(analysis.brand_mentioned, false);
+  assert.equal(analysis.brand_mention_type, 'negative_absence');
+  assert.equal(analysis.visibility_level, 'absent');
+});
+
 test('extractAnthropicBlocks extracts text and deduplicates inline + web_search citations', () => {
   const extracted = extractAnthropicBlocks([
     { type: 'thinking', thinking: 'internal thoughts' },
@@ -204,6 +263,9 @@ test('shouldContinueAnthropicTurn resumes pause_turn and max_tokens within bound
   assert.equal(shouldContinueAnthropicTurn('max_tokens', 1, 2), 'max_tokens');
   assert.equal(shouldContinueAnthropicTurn('pause_turn', 2, 2), null);
   assert.equal(shouldContinueAnthropicTurn('end_turn', 0, 2), null);
+  // Production Claude collection allows one text-only continuation.
+  assert.equal(shouldContinueAnthropicTurn('max_tokens', 0, 1), 'max_tokens');
+  assert.equal(shouldContinueAnthropicTurn('max_tokens', 1, 1), null);
 });
 
 test('mergeAnthropicTextTurns merges multi-turn outputs cleanly', () => {

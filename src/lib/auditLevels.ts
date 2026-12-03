@@ -80,8 +80,10 @@ export function inferAuditLevel(config: {
   return 'low';
 }
 
-export function getSearchBudget(value: unknown): number {
-  return normalizeAuditLevel(value) === 'high' ? 2 : 1;
+export function getSearchBudget(_value: unknown): number {
+  // One web-search call per request. If Claude is cut off, the continuation
+  // is text-only, so a High audit cannot silently multiply paid searches.
+  return 1;
 }
 
 export function estimateResponseCount(value: unknown, platformCount: number): number {

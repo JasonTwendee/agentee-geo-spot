@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
+import { appPath } from '../lib/api';
 import type { AdminMember, MeResponse, OrganizationSummary } from '../types/auth';
 
 interface AdminModalProps {
@@ -251,7 +252,7 @@ export function AdminModal({ open, me, onClose }: AdminModalProps) {
         method: 'POST',
         body: JSON.stringify({ org_id: selectedOrgId }),
       });
-      window.location.href = '/';
+      window.location.href = appPath();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không chuyển được workspace.');
       setBusy(null);

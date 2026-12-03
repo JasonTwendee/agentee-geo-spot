@@ -1,0 +1,179 @@
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 88px;
+  scroll-padding-bottom: 96px;
+}
+
+.landing-root section[id] {
+  scroll-margin-top: 88px;
+}
+
+.landing-root :is(a, button, summary):focus-visible {
+  /* currentColor adapts to light sections, dark sections and the yellow CTA. */
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.landing-reveal.is-pending {
+  opacity: 0;
+  transform: translateY(18px);
+  will-change: opacity, transform;
+}
+
+.landing-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 560ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 560ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: auto;
+}
+
+.landing-hero-bg {
+  background:
+    radial-gradient(ellipse 80% 60% at 12% 0%, rgba(255, 208, 47, 0.14), transparent 55%),
+    radial-gradient(ellipse 70% 70% at 92% 18%, rgba(63, 111, 95, 0.45), transparent 60%),
+    linear-gradient(180deg, #0b2b26 0%, #093b34 100%);
+}
+
+.landing-hero-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: linear-gradient(to bottom, black 0%, rgba(0, 0, 0, 0.55) 58%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, rgba(0, 0, 0, 0.55) 58%, transparent 100%);
+}
+
+.report-paper {
+  box-shadow:
+    0 34px 80px -24px rgba(0, 0, 0, 0.5),
+    0 2px 0 rgba(255, 255, 255, 0.7) inset;
+}
+
+.landing-dotted {
+  background-image: radial-gradient(rgba(14, 79, 69, 0.055) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.report-card-stack {
+  position: relative;
+  isolation: isolate;
+}
+
+.report-card-stack::before,
+.report-card-stack::after {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  z-index: -1;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.report-card-stack::before {
+  transform: rotate(-3deg) translate(-7px, 7px);
+}
+
+.report-card-stack::after {
+  transform: rotate(2.5deg) translate(7px, 3px);
+}
+
+.report-sticker {
+  transform: rotate(-6deg);
+}
+
+.landing-mobile-cta {
+  animation: landing-mobile-cta-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes landing-mobile-cta-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.landing-fade-up {
+  animation: landing-fade-up 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.landing-fade-up-delay-1 {
+  animation-delay: 120ms;
+}
+
+@keyframes landing-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+details > summary {
+  list-style: none;
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+details[open] > p {
+  animation: landing-details-in 180ms ease-out both;
+}
+
+.landing-tab-panel {
+  animation: landing-details-in 180ms ease-out both;
+}
+
+@keyframes landing-details-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media print {
+  .landing-reveal,
+  .landing-reveal.is-pending,
+  .landing-reveal.is-visible {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .landing-fade-up,
+  .landing-fade-up-delay-1 {
+    animation: none;
+  }
+
+  .landing-reveal,
+  .landing-reveal.is-pending,
+  .landing-reveal.is-visible {
+    opacity: 1;
+    transform: none;
+    transition: none;
+    will-change: auto;
+  }
+
+  .landing-mobile-cta,
+  details[open] > p,
+  .landing-tab-panel {
+    animation: none;
+  }
+}

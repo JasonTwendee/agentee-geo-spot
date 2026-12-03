@@ -10,6 +10,7 @@ import type {
   AuditRunConfig,
   HumanReviewLabel,
   ServerCapabilities,
+  TechnicalAuditResult,
 } from '../src/types/audit';
 import {
   classifyAIResponseWithLLM,
@@ -20,12 +21,13 @@ import {
   translateTextsToVietnamese,
 } from './aiClients.ts';
 import { getAuditLevelConfig, getSearchBudget, inferAuditLevel } from '../src/lib/auditLevels.ts';
-import { buildFallbackSiteIdentity } from '../src/lib/siteIdentity.ts';
+import { buildFallbackSiteIdentity, deriveAliasesFromBrand } from '../src/lib/siteIdentity.ts';
 import { selectRetryQuestionIds } from '../src/lib/retrySelection.ts';
 import { aiCache } from './aiCache.ts';
 import { crawlAndAuditWebsite } from './crawler.ts';
 import { sanitizeReportSynthesis } from './aiHelpers.ts';
 import { buildCompetitorEvidence } from './competitorContext.ts';
+import { costStore, createCostEvent, recordCollectionCost } from './costStore.ts';
 import { getSeedAudits } from './seedData.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -170,6 +172,33 @@ class AuditStore {
 
 export const auditStore = new AuditStore();
 
+function recordLocalBusinessCost(params: {
+  auditId: string;
+  orgId: string;
+  config: AuditRunConfig;
+  technical: TechnicalAuditResult;
+}): void {
+  const local = params.technical.local_business;
+  if (!local?.cost_usd || local.cost_usd <= 0) return;
+  const event = createCostEvent({
+    orgId: params.orgId,
+    auditId: params.auditId,
+    brandName: params.config.brand_name,
+    auditLevel: params.config.audit_level,
+    platform: 'dataforseo',
+    model: 'serp_google_maps',
+    purpose: 'local_profile',
+    status: 'success',
+    usage: {
+      input_tokens: 0,
+      output_tokens: 0,
+      provider_cost_usd: local.cost_usd,
+    },
+    timestamp: local.fetched_at,
+  });
+  costStore.append(event);
+}
+
 export function getServerCapabilities(): ServerCapabilities {
   const geminiSearchReady = process.env.GEMINI_SEARCH_READY !== 'false';
   const capabilities = {
@@ -225,9 +254,15 @@ export async function executeCrawlAndQuestionsPipeline(auditId: string): Promise
       r.progress_message = `Đang thu thập dữ liệu kỹ thuật từ ${r.config.website_url}...`;
     });
 
-    const technical = await crawlAndAuditWebsite({
+    let technical = await crawlAndAuditWebsite({
       websiteUrl: run.config.website_url,
       brandName: run.config.brand_name,
+      brandAliases: Array.from(
+        new Set([
+          ...run.config.brand_aliases,
+          ...deriveAliasesFromBrand(run.config.brand_name, run.config.website_url),
+        ])
+      ),
       market: run.config.market,
       maxPages: run.config.max_crawl_pages || 15,
       onProgress: (msg) => {
@@ -235,6 +270,12 @@ export async function executeCrawlAndQuestionsPipeline(auditId: string): Promise
           r.progress_message = msg;
         });
       },
+    });
+    recordLocalBusinessCost({
+      auditId,
+      orgId: run.org_id || 'unknown',
+      config: run.config,
+      technical,
     });
 
     auditStore.update(auditId, (r) => {
@@ -274,16 +315,51 @@ export async function executeCrawlAndQuestionsPipeline(auditId: string): Promise
       // Fall back to heuristics; question generation still works.
     }
 
+    const previousBrandName = run.config.brand_name;
+    const requestedMarket = run.config.market;
+    const requestedIndustry = run.config.industry;
     auditStore.update(auditId, (r) => {
       r.config.brand_name = identity.brand_name;
       r.config.brand_aliases = identity.brand_aliases;
-      r.config.market = identity.market;
-      r.config.industry = identity.industry;
+      // Explicit user input wins over auto-detection; otherwise a site with
+      // mixed English copy can silently turn a Vietnamese audit into English.
+      r.config.market =
+        requestedMarket && requestedMarket !== 'Auto-detect'
+          ? requestedMarket
+          : identity.market;
+      r.config.industry = requestedIndustry || identity.industry;
       if ((!r.config.business_type || r.config.business_type === 'other') && identity.business_type) {
         r.config.business_type = identity.business_type;
       }
-      r.progress_message = `Đã nhận diện ${identity.brand_name} · ${identity.market}. Đang sinh bộ câu hỏi bằng AI...`;
+      r.progress_message = `Đã nhận diện ${identity.brand_name} · ${r.config.market}. Đang sinh bộ câu hỏi bằng AI...`;
     });
+
+    // D3-5/D5-2 are brand-dependent: the first crawl may have used a domain
+    // label ("Twendeesoft") before the canonical brand ("Twendee") was known.
+    // Re-score technical readiness once with the detected brand + aliases.
+    if (identity.brand_name !== previousBrandName) {
+      auditStore.update(auditId, (r) => {
+        r.progress_message = `Đã nhận diện ${identity.brand_name}. Đang chấm lại tín hiệu thương hiệu...`;
+      });
+      technical = await crawlAndAuditWebsite({
+        websiteUrl: run.config.website_url,
+        brandName: identity.brand_name,
+        brandAliases: run.config.brand_aliases,
+        market: run.config.market,
+        maxPages: run.config.max_crawl_pages || 15,
+      });
+      recordLocalBusinessCost({
+        auditId,
+        orgId: run.org_id || 'unknown',
+        config: run.config,
+        technical,
+      });
+      auditStore.update(auditId, (r) => {
+        r.technical = technical;
+        r.config.business_type = technical.business_type || r.config.business_type || 'other';
+        r.progress_message = `Đã chấm lại ${technical.pages_crawled} trang với thương hiệu ${identity.brand_name}. Đang sinh bộ câu hỏi...`;
+      });
+    }
 
     const latestRun = auditStore.get(auditId)!;
     const questions = await generateQuestionsWithLLM({
@@ -390,6 +466,7 @@ export async function recrawlTechnicalAndResynthesize(auditId: string): Promise<
   const technical = await crawlAndAuditWebsite({
     websiteUrl: run.config.website_url,
     brandName: run.config.brand_name,
+    brandAliases: run.config.brand_aliases,
     market: run.config.market,
     maxPages: run.config.max_crawl_pages || 15,
     onProgress: (msg) => {
@@ -397,6 +474,12 @@ export async function recrawlTechnicalAndResynthesize(auditId: string): Promise<
         r.progress_message = msg;
       });
     },
+  });
+  recordLocalBusinessCost({
+    auditId,
+    orgId: run.org_id || 'unknown',
+    config: run.config,
+    technical,
   });
 
   const businessType = technical.business_type || run.config.business_type || 'other';
@@ -608,6 +691,13 @@ export async function executeCollectAnalyzeAndReportPipeline(
         auditLevel: resolvedLevel,
         orgId: run.org_id,
       });
+      recordCollectionCost({
+        orgId: run.org_id || 'unknown',
+        auditId,
+        config: run.config,
+        response: resp,
+        questionId: task.question.id,
+      });
       collectedResponses.push(resp);
       if (collectedResponses.length % 2 === 0 || collectedResponses.length === allTasks.length) {
         auditStore.update(auditId, (r) => {
@@ -718,6 +808,13 @@ export async function executeCollectAnalyzeAndReportPipeline(
           bypassCache: Boolean(options.fresh),
           auditLevel: resolvedLevel,
           orgId: run.org_id,
+        });
+        recordCollectionCost({
+          orgId: run.org_id || 'unknown',
+          auditId,
+          config: run.config,
+          response: resp,
+          questionId: task.question.id,
         });
         collectedResponses.push(resp);
         if (collectedResponses.length % 2 === 0) {
