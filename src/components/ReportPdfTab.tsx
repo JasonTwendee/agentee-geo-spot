@@ -376,6 +376,8 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                       <span>{friendlyCopy(config.industry_vi || config.industry || '')}</span>
                     </>
                   )}
+                  <span aria-hidden="true">·</span>
+                  <span>{config.platforms.map((platform) => SHORT_AI_NAME[platform] ?? platform).join(' + ')}</span>
                 </div>
               </div>
             </div>
