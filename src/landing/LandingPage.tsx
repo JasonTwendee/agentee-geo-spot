@@ -1118,6 +1118,14 @@ function ReportShowcase() {
                     </div>
                   </div>
                 </div>
+                <div className="mt-3 hidden rounded-xl border border-hairline-soft p-3 lg:block">
+                  <div className="text-[9px] font-semibold uppercase tracking-[0.06em] text-muted-ink">
+                    Ví dụ câu hỏi đang thua
+                  </div>
+                  <div className="mt-1 text-[10px] leading-4 text-slate-ink">
+                    “Nên chọn nền tảng chatbot AI nào cho doanh nghiệp nhỏ?”
+                  </div>
+                </div>
                 <div className="mt-auto rounded-xl bg-surface p-3 text-[11px] leading-5 text-slate-ink">
                   <span className="font-semibold text-ink">Đối thủ A</span> xuất hiện ở vị trí đầu trong nhiều câu
                   hỏi so sánh. Báo cáo chỉ rõ họ đang thắng ở nhóm câu hỏi nào.
