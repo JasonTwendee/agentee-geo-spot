@@ -1045,11 +1045,10 @@ function ReportShowcase() {
           </div>
 
           <div
-            key={activeTab}
             id="report-panel"
             role="tabpanel"
             aria-labelledby={`report-tab-${activeTab}`}
-            className="landing-tab-panel flex min-h-[540px] flex-col p-2 pt-4"
+            className="flex min-h-[540px] flex-col p-2 pt-4"
           >
             {activeTab === 'overview' && (
               <div className="flex flex-1 flex-col">

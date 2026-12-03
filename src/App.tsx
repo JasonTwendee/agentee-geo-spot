@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, FileText, Loader2, LogOut, Menu, Plus, Settings, Shield, Wallet } from 'lucide-react';
 import { ActionPlanTab } from './components/ActionPlanTab';
 import { AdminModal } from './components/AdminModal';
@@ -219,10 +219,34 @@ export default function App() {
     }
   }, [activeTab, selectedId, activeBrand?.key, loadingList]);
 
-  useEffect(() => {
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+  useLayoutEffect(() => {
+    // Tab panels have very different heights. Reset before paint, otherwise
+    // the new content can flash at the old scroll position and look jerky.
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, [activeTab, selectedId]);
+
+  const handleTabKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+
+      const tabs = Array.from(
+        event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []
+      );
+      if (tabs.length === 0) return;
+
+      let nextIndex = index;
+      if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
+      if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
+      if (event.key === 'Home') nextIndex = 0;
+      if (event.key === 'End') nextIndex = tabs.length - 1;
+
+      tabs[nextIndex]?.focus();
+      const nextTab = TAB_ITEMS[nextIndex];
+      if (nextTab) setActiveTab(nextTab.id);
+    },
+    []
+  );
 
   // Poll while an audit is actively executing
   useEffect(() => {
@@ -550,7 +574,7 @@ export default function App() {
               aria-label="Khu vực đánh giá GEO"
               role="tablist"
             >
-              {TAB_ITEMS.map((tab) => {
+              {TAB_ITEMS.map((tab, index) => {
                 const isActive = activeTab === tab.id;
                 return (
                   <button
@@ -558,6 +582,9 @@ export default function App() {
                     type="button"
                     role="tab"
                     aria-selected={isActive}
+                    aria-controls="workspace-panel"
+                    tabIndex={isActive ? 0 : -1}
+                    onKeyDown={(event) => handleTabKeyDown(event, index)}
                     onClick={() => setActiveTab(tab.id)}
                     className={`ui-tab ${isActive ? 'ui-tab-active' : ''}`}
                   >
@@ -689,12 +716,15 @@ export default function App() {
             role="tablist"
             aria-label="Khu vực đánh giá GEO trên mobile"
           >
-            {TAB_ITEMS.map((tab) => (
+            {TAB_ITEMS.map((tab, index) => (
               <button
                 key={tab.id}
                 type="button"
                 role="tab"
                 aria-selected={activeTab === tab.id}
+                aria-controls="workspace-panel"
+                tabIndex={activeTab === tab.id ? 0 : -1}
+                onKeyDown={(event) => handleTabKeyDown(event, index)}
                 onClick={() => setActiveTab(tab.id)}
                 className={`ui-tab shrink-0 ${activeTab === tab.id ? 'ui-tab-active' : ''}`}
               >
@@ -831,7 +861,7 @@ export default function App() {
                 busyAction={busyAction}
               />
 
-              <div key={`${activeTab}-${selectedId}`} className="tab-enter">
+              <div id="workspace-panel" role="tabpanel" aria-label="Nội dung tab đang chọn">
               {activeTab === 'overview' && (
                 <OverviewTab
                   audit={activeAudit}

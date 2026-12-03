@@ -128,10 +128,6 @@ details[open] > p {
   animation: landing-details-in 180ms ease-out both;
 }
 
-.landing-tab-panel {
-  animation: landing-details-in 180ms ease-out both;
-}
-
 @keyframes landing-details-in {
   from {
     opacity: 0;
@@ -172,8 +168,7 @@ details[open] > p {
   }
 
   .landing-mobile-cta,
-  details[open] > p,
-  .landing-tab-panel {
+  details[open] > p {
     animation: none;
   }
 }
