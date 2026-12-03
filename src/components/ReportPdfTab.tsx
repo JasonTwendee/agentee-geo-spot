@@ -240,6 +240,19 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
         replacedRate: scores.replaced_rate,
       })
     : '';
+  const validResponses = scores?.valid_responses_count ?? 0;
+  const missingResponses = scores?.missing_responses_count ?? 0;
+  const totalResponses = validResponses + missingResponses;
+  const coveragePct =
+    totalResponses > 0 ? Math.round((validResponses / totalResponses) * 100) : 100;
+  const expectedPerPlatform = Math.max(
+    1,
+    audit.questions.filter((question) => question.approved).length *
+      Math.max(1, config.repeat_count || 1)
+  );
+  const lowSamplePlatforms = scores
+    ? scores.by_platform.filter((platform) => platform.sample_count < expectedPerPlatform * 0.5)
+    : [];
   const funnelRows = scores
     ? [
         {
@@ -391,6 +404,25 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
             <p className="mt-3 border-t border-white/15 pt-3 text-[11px] leading-relaxed text-white/80">
               {verdict}
             </p>
+          )}
+          {scores && missingResponses > 0 && (
+            <div className="mt-3 rounded border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-[10px] leading-relaxed text-amber-100">
+              <strong>Dữ liệu chưa đầy đủ:</strong> {validResponses}/{totalResponses} câu trả lời
+              hợp lệ ({coveragePct}%).
+              {lowSamplePlatforms.length > 0 && (
+                <>
+                  {' '}
+                  {lowSamplePlatforms
+                    .map(
+                      (platform) =>
+                        `${SHORT_AI_NAME[platform.scope_key] ?? platform.label} ${platform.sample_count}/${expectedPerPlatform}`
+                    )
+                    .join(', ')}{' '}
+                  có mẫu thấp.
+                </>
+              )}{' '}
+              Kết quả chỉ mang tính định hướng.
+            </div>
           )}
         </header>
 
