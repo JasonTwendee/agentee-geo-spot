@@ -464,8 +464,8 @@ test('enforceTechnicalConsistency removes pass-contradicting case-study claims',
     action_plan: [
       {
         code: 'ACT-01',
-        title: 'Bổ sung case study',
-        description: 'Thêm case study khách hàng.',
+        title: 'Xuất bản 5 case study khách hàng',
+        description: 'Đăng case study khách hàng thật với số liệu.',
         category: 'content' as const,
         priority: 'high' as const,
         effort: 'M' as const,

@@ -443,6 +443,7 @@ const PASS_CLAIM_GUARDS: Record<string, RegExp[]> = {
     /chưa\s+(?:có|thấy)\s+(?:case\s*study|dữ\s+liệu\s+độc\s+quyền|bằng\s+chứng\s+thực\s+tế)/i,
     /không\s+(?:có|thấy)\s+(?:case\s*study|dữ\s+liệu\s+độc\s+quyền|bằng\s+chứng\s+thực\s+tế)/i,
     /(?:case\s*study|dữ\s+liệu\s+độc\s+quyền).{0,30}(?:thiếu|chưa|không)/i,
+    /(?:bổ\s+sung|xuất\s+bản|thêm|tạo|viết|đăng).{0,40}case\s*study/i,
   ],
   'D2-4': [
     /thiếu\s+(?:bảng\s+so\s+sánh|bảng\s+html)/i,
