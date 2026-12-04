@@ -164,7 +164,7 @@ export function buildQuestionsCacheKey(input: QuestionsCacheInput): string {
   // `level` is explicit (not just `total`): two modes must never share questions
   // even if they ever converge on the same question count.
   const normalized = {
-    v: 'qcache-v2',
+    v: 'qcache-v3',
     level: input.level.trim().toLowerCase(),
     websiteUrl: input.websiteUrl.trim().toLowerCase(),
     brandName: input.brandName.trim().toLowerCase(),
@@ -231,6 +231,26 @@ export function extractProviderCandidates(text: string): string[] {
     names.add(rawName);
   }
   return [...names].slice(0, 10);
+}
+
+export function normalizeQuestionYear(
+  text: string,
+  currentYear = new Date().getFullYear()
+): string {
+  return text.replace(/\b(20\d{2})\b/g, (match, yearText, offset) => {
+    const year = Number(yearText);
+    if (!Number.isFinite(year) || year >= currentYear) return match;
+    const before = text.slice(Math.max(0, offset - 36), offset);
+    // Preserve genuine history: "since 2018", "thành lập 2018", "from 2020".
+    if (
+      /(since|from|founded|established|launched|started|từ|thành\s+lập|ra\s+mắt)(?:\s+(?:in|vào|năm|year))?\s*$/i.test(
+        before
+      )
+    ) {
+      return match;
+    }
+    return String(currentYear);
+  });
 }
 
 export function buildCollectionQueryPrompt(
@@ -414,6 +434,71 @@ export function sanitizeReportSynthesis(value: unknown): ReportSynthesis {
     action_plan,
     competitor_analysis,
     generated_at: coerceText(raw.generated_at) || new Date().toISOString(),
+  };
+}
+
+const PASS_CLAIM_GUARDS: Record<string, RegExp[]> = {
+  'D4-4': [
+    /thiếu\s+(?:case\s*study|dữ\s+liệu\s+độc\s+quyền|bằng\s+chứng\s+thực\s+tế)/i,
+    /chưa\s+(?:có|thấy)\s+(?:case\s*study|dữ\s+liệu\s+độc\s+quyền|bằng\s+chứng\s+thực\s+tế)/i,
+    /không\s+(?:có|thấy)\s+(?:case\s*study|dữ\s+liệu\s+độc\s+quyền|bằng\s+chứng\s+thực\s+tế)/i,
+    /(?:case\s*study|dữ\s+liệu\s+độc\s+quyền).{0,30}(?:thiếu|chưa|không)/i,
+  ],
+  'D2-4': [
+    /thiếu\s+(?:bảng\s+so\s+sánh|bảng\s+html)/i,
+    /chưa\s+(?:có|thấy)\s+(?:bảng\s+so\s+sánh|bảng\s+html)/i,
+    /không\s+(?:có|thấy)\s+(?:bảng\s+so\s+sánh|bảng\s+html)/i,
+  ],
+  'D5-2': [
+    /(?:thiếu|chưa\s+có|không\s+có).{0,24}(?:clutch|goodfirms|g2|capterra|trustpilot)/i,
+    /(?:clutch|goodfirms|g2|capterra|trustpilot).{0,24}(?:thiếu|chưa\s+có|không\s+có)/i,
+  ],
+};
+
+/**
+ * Removes report claims that contradict a technical check already marked as
+ * pass. Example: D4-4 finds case studies, but the narrative says "thiếu case
+ * study" because the LLM ignored the check table.
+ */
+export function enforceTechnicalConsistency(
+  synthesis: ReportSynthesis,
+  checks: TechCheckItem[]
+): ReportSynthesis {
+  const passIds = new Set(
+    checks.filter((check) => check.result === 'pass').map((check) => check.id)
+  );
+  const patterns = Object.entries(PASS_CLAIM_GUARDS)
+    .filter(([id]) => passIds.has(id))
+    .flatMap(([, guards]) => guards);
+  if (patterns.length === 0) return synthesis;
+
+  const contradicts = (text: string) =>
+    Boolean(text) && patterns.some((pattern) => pattern.test(text));
+  const filterList = (items: string[]) => items.filter((item) => !contradicts(item));
+
+  const executiveSummary = synthesis.executive_summary
+    .split('\n\n')
+    .map((paragraph) =>
+      paragraph
+        .split(/(?<=[.!?])\s+/)
+        .filter((sentence) => !contradicts(sentence))
+        .join(' ')
+        .trim()
+    )
+    .filter(Boolean)
+    .join('\n\n');
+
+  return {
+    ...synthesis,
+    executive_summary: executiveSummary || synthesis.executive_summary,
+    top_findings: filterList(synthesis.top_findings),
+    weaknesses: filterList(synthesis.weaknesses),
+    action_plan: synthesis.action_plan.filter(
+      (item) =>
+        !contradicts(
+          `${item.title} ${item.description} ${item.rationale} ${item.evidence_ref}`
+        )
+    ),
   };
 }
 

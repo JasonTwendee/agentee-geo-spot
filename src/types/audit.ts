@@ -115,11 +115,33 @@ export interface LocalBusinessProfile {
   cost_usd?: number;
 }
 
+export type ReviewPlatform =
+  | 'clutch'
+  | 'goodfirms'
+  | 'g2'
+  | 'trustpilot'
+  | 'capterra'
+  | 'designrush';
+
+export interface ReviewPlatformProfile {
+  platform: ReviewPlatform;
+  url: string;
+  title: string;
+  rating?: number;
+  reviews_count?: number;
+  source: 'dataforseo_google_organic';
+  fetched_at: string;
+}
+
 export interface TechnicalAuditResult {
   total_score: number;
   readiness_tier: string;
   business_type?: BusinessType;
   local_business?: LocalBusinessProfile;
+  /** B2B review/rating profiles found outside the website. */
+  review_profiles?: ReviewPlatformProfile[];
+  /** DataForSEO SERP cost for review-profile discovery, when any. */
+  review_profiles_cost_usd?: number;
   pages_crawled: number;
   robots_txt_found: boolean;
   robots_blocks_ai: string[];

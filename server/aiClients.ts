@@ -43,6 +43,7 @@ import {
   buildDeterministicFallbackAnalysis,
   buildDeterministicFallbackBlueprint,
   buildDeterministicFallbackSynthesis,
+  enforceTechnicalConsistency,
   extractAnthropicBlocks,
   extractProviderCandidates,
   formatUserFriendlyApiError,
@@ -52,6 +53,7 @@ import {
   isQuotaExhaustedError,
   isRetryableApiError,
   mergeAnthropicTextTurns,
+  normalizeQuestionYear,
   parseRetryDelayMs,
   pickBestAnthropicModel,
   sanitizeReportSynthesis,
@@ -807,6 +809,7 @@ Phân bổ số lượng câu hỏi theo từng nhóm (category):
 
 Quy tắc tận dụng dữ liệu đã có: KHÔNG tạo câu hỏi chỉ để hỏi lại địa chỉ, giờ mở cửa, rating, số review hoặc category đã có trong Google Business Profile. Ưu tiên câu hỏi discovery, so sánh, tư vấn mua và problem-solving mà AI phải tự tìm/gợi ý.
 Quy tắc ngôn ngữ: Viết "text" tự nhiên như người dùng thật tại thị trường "${config.market}"; thêm "text_vi" là bản dịch tiếng Việt tự nhiên, giữ nguyên thuật ngữ chuyên ngành và tên thương hiệu.
+Quy tắc thời gian: Năm hiện tại là ${new Date().getFullYear()}. Không dùng năm cũ trong câu hỏi (ví dụ không viết "năm 2025"); nếu câu hỏi cần mốc thời gian, dùng năm ${new Date().getFullYear()} hoặc "hiện tại". Chỉ giữ năm cũ khi đó là mốc lịch sử rõ ràng như "thành lập năm 2018".
 Với max_level: thường là "recommended", riêng câu hỏi thông tin thuần túy về thương hiệu (như "X làm gì?") dùng "evaluated" hoặc "positioned".
 Yêu cầu bắt buộc: trả về đúng ${total} phần tử, không thừa không thiếu; mỗi phần tử có đủ text, text_vi, category, max_level. Đếm lại số câu theo từng nhóm trước khi trả JSON.`;
 
@@ -917,7 +920,7 @@ Yêu cầu bắt buộc: trả về đúng ${total} phần tử, không thừa k
     const maxLevel = validMaxLevels.has(item.max_level)
       ? (item.max_level as VisibilityLevel)
       : 'recommended';
-    const text = item.text.trim();
+    const text = normalizeQuestionYear(item.text.trim());
     const brandScope = validateQuestionBrandScope({
       text,
       category,
@@ -932,7 +935,7 @@ Yêu cầu bắt buộc: trả về đúng ${total} phần tử, không thừa k
       text,
       text_vi:
         typeof item.text_vi === 'string' && item.text_vi.trim()
-          ? item.text_vi.trim()
+          ? normalizeQuestionYear(item.text_vi.trim())
           : undefined,
       category,
       has_brand_name: brandScope.hasBrandName,
@@ -2564,6 +2567,7 @@ export async function synthesizeActionPlanWithLLM(params: {
   config: AuditRunConfig;
   scores: AuditScores;
   failedTechChecks: TechCheckItem[];
+  techChecks?: TechCheckItem[];
   businessType?: string;
   localBusiness?: LocalBusinessProfile;
   competitorEvidence?: CompetitorEvidenceItem[];
@@ -2572,6 +2576,7 @@ export async function synthesizeActionPlanWithLLM(params: {
     config,
     scores,
     failedTechChecks,
+    techChecks = failedTechChecks,
     businessType,
     localBusiness,
     competitorEvidence = [],
@@ -2650,7 +2655,20 @@ ${failedTechChecks
   )
   .join('\n')}
 
+Các tiêu chí kỹ thuật đã ĐẠT (tuyệt đối không được nói là thiếu hoặc đề xuất bổ sung):
+${
+  techChecks
+    .filter((c) => c.result === 'pass')
+    .map(
+      (c) =>
+        `- [${c.id}] ${plainTechReason(c)} (${c.score}/${c.max_score}) -> ${c.evidence_excerpt ?? ''}`
+    )
+    .join('\n') || '- Không có'
+}
+
 Quy tắc bắt buộc khi viết:
+- Chỉ được nói một hạng mục đang thiếu/chưa có nếu check tương ứng có result là fail hoặc partial. Nếu check đã pass, không được đưa hạng mục đó vào weaknesses hoặc action_plan.
+- Đặc biệt: nếu D4-4 pass (đã có case study/dữ liệu độc quyền), KHÔNG được viết "thiếu case study", "chưa có case study" hoặc đề xuất bổ sung case study. Nếu D2-4 pass, không được nói thiếu bảng so sánh. Nếu D5-2 pass, không được nói thiếu Clutch/GoodFirms/G2/Capterra.
 - Viết cho người không chuyên: câu ngắn, giải thích bằng ngôn ngữ thường. Không dùng mã D1–D6 trong executive_summary, top_findings, weaknesses, competitor_analysis. Nếu cần bằng chứng kỹ thuật, để ở cuối câu trong ngoặc, ví dụ "(Chi tiết kỹ thuật: phần D3 đạt 0/4 — thiếu dữ liệu đánh giá/dịch vụ)."
 - Khi nói về nhóm "khách chưa biết thương hiệu", chỉ dùng đúng tỷ lệ của nhóm đó (unbranded). Không lấy tỷ lệ toàn bộ mẫu gán cho nhóm unbranded; không nói "trong 35 câu chưa biết, AI nhắc 20%" nếu tỷ lệ unbranded là 0%.
 - Khi gọi tên mức điểm, dùng đúng thang: 0–39 "yếu", 40–54 "cần cải thiện", 55–74 "khá", 75–100 "tốt". Không gọi điểm từ 75 trở lên là "trung bình".
@@ -2809,7 +2827,7 @@ Yêu cầu đầu ra JSON:
     return buildDeterministicFallbackSynthesis({ config, scores, failedTechChecks });
   }
 
-  return sanitized;
+  return enforceTechnicalConsistency(sanitized, techChecks);
 }
 
 export async function generateReportBlueprintWithLLM(params: {

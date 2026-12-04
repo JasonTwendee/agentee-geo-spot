@@ -7,12 +7,14 @@ import {
   buildDeterministicFallbackBlueprint,
   buildQuestionsCacheKey,
   extractAnthropicBlocks,
+  enforceTechnicalConsistency,
   extractProviderCandidates,
   formatUserFriendlyApiError,
   isModelNotFoundError,
   isQuotaExhaustedError,
   isRetryableApiError,
   mergeAnthropicTextTurns,
+  normalizeQuestionYear,
   parseRetryDelayMs,
   pickBestAnthropicModel,
   sanitizeReportSynthesis,
@@ -435,4 +437,71 @@ test('fallback analysis excludes a clearly negative brand evaluation', () => {
   assert.equal(analysis.brand_mention_type, 'negative_mention');
   assert.equal(analysis.sentiment, 'negative');
   assert.equal(analysis.visibility_level, 'absent');
+});
+
+test('normalizeQuestionYear replaces outdated recency years but keeps historical milestones', () => {
+  const current = 2026;
+  assert.equal(
+    normalizeQuestionYear('Top software companies in Vietnam in 2025?', current),
+    'Top software companies in Vietnam in 2026?'
+  );
+  assert.equal(
+    normalizeQuestionYear('Twendee được thành lập năm 2018 phải không?', current),
+    'Twendee được thành lập năm 2018 phải không?'
+  );
+  assert.equal(
+    normalizeQuestionYear('Which vendors have grown since 2024?', current),
+    'Which vendors have grown since 2024?'
+  );
+});
+
+test('enforceTechnicalConsistency removes pass-contradicting case-study claims', () => {
+  const synthesis = {
+    executive_summary: 'Điểm kỹ thuật tốt. Tuy nhiên doanh nghiệp còn thiếu case study thực tế.',
+    top_findings: ['Thiếu case study để AI trích dẫn.'],
+    strengths: ['Có dữ liệu độc quyền.'],
+    weaknesses: ['Thiếu case study nên AI chưa có bằng chứng.'],
+    action_plan: [
+      {
+        code: 'ACT-01',
+        title: 'Bổ sung case study',
+        description: 'Thêm case study khách hàng.',
+        category: 'content' as const,
+        priority: 'high' as const,
+        effort: 'M' as const,
+        rationale: 'Thiếu case study.',
+        evidence_ref: 'D4-4',
+      },
+      {
+        code: 'ACT-02',
+        title: 'Cập nhật trang dịch vụ',
+        description: 'Làm rõ phạm vi dịch vụ.',
+        category: 'content' as const,
+        priority: 'medium' as const,
+        effort: 'S' as const,
+        rationale: 'D3-3 chưa đạt.',
+        evidence_ref: 'D3-3',
+      },
+    ],
+    generated_at: new Date().toISOString(),
+  };
+
+  const guarded = enforceTechnicalConsistency(synthesis, [
+    {
+      id: 'D4-4',
+      dimension: 'D4',
+      criterion: 'Dữ liệu độc quyền / Case study thực tế',
+      description: '',
+      result: 'pass',
+      score: 3,
+      max_score: 3,
+      evidence_excerpt: 'Phát hiện case study trên 15 trang.',
+    },
+  ]);
+
+  assert.equal(guarded.weaknesses.length, 0);
+  assert.equal(guarded.top_findings.length, 0);
+  assert.equal(guarded.action_plan.length, 1);
+  assert.equal(guarded.action_plan[0].code, 'ACT-02');
+  assert.ok(!guarded.executive_summary.includes('thiếu case study'));
 });

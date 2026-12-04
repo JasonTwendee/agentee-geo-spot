@@ -29,7 +29,7 @@ import {
 } from '../src/lib/brandLeak.ts';
 import { aiCache } from './aiCache.ts';
 import { crawlAndAuditWebsite } from './crawler.ts';
-import { sanitizeReportSynthesis } from './aiHelpers.ts';
+import { enforceTechnicalConsistency, sanitizeReportSynthesis } from './aiHelpers.ts';
 import { buildCompetitorEvidence } from './competitorContext.ts';
 import { costStore, createCostEvent, recordCollectionCost } from './costStore.ts';
 import { getSeedAudits } from './seedData.ts';
@@ -94,8 +94,11 @@ class AuditStore {
             if (run.synthesis) {
               const before = JSON.stringify(run.synthesis);
               const sanitized = sanitizeReportSynthesis(run.synthesis);
-              if (JSON.stringify(sanitized) !== before) {
-                run.synthesis = sanitized;
+              const consistent = run.technical?.checks?.length
+                ? enforceTechnicalConsistency(sanitized, run.technical.checks)
+                : sanitized;
+              if (JSON.stringify(consistent) !== before) {
+                run.synthesis = consistent;
                 upgraded = true;
               }
             }
@@ -189,6 +192,33 @@ class AuditStore {
 
 export const auditStore = new AuditStore();
 
+function recordReviewProfileCost(params: {
+  auditId: string;
+  orgId: string;
+  config: AuditRunConfig;
+  technical: TechnicalAuditResult;
+}): void {
+  const cost = params.technical.review_profiles_cost_usd;
+  if (!cost || cost <= 0) return;
+  const event = createCostEvent({
+    orgId: params.orgId,
+    auditId: params.auditId,
+    brandName: params.config.brand_name,
+    auditLevel: params.config.audit_level,
+    platform: 'dataforseo',
+    model: 'serp_google_organic',
+    purpose: 'review_profiles',
+    status: 'success',
+    usage: {
+      input_tokens: 0,
+      output_tokens: 0,
+      provider_cost_usd: cost,
+    },
+    timestamp: new Date().toISOString(),
+  });
+  costStore.append(event);
+}
+
 function recordLocalBusinessCost(params: {
   auditId: string;
   orgId: string;
@@ -280,6 +310,7 @@ export async function executeCrawlAndQuestionsPipeline(auditId: string): Promise
           ...deriveAliasesFromBrand(run.config.brand_name, run.config.website_url),
         ])
       ),
+      brandDomains: run.config.brand_domains,
       market: run.config.market,
       maxPages: run.config.max_crawl_pages || 15,
       onProgress: (msg) => {
@@ -289,6 +320,12 @@ export async function executeCrawlAndQuestionsPipeline(auditId: string): Promise
       },
     });
     recordLocalBusinessCost({
+      auditId,
+      orgId: run.org_id || 'unknown',
+      config: run.config,
+      technical,
+    });
+    recordReviewProfileCost({
       auditId,
       orgId: run.org_id || 'unknown',
       config: run.config,
@@ -370,10 +407,17 @@ export async function executeCrawlAndQuestionsPipeline(auditId: string): Promise
         websiteUrl: run.config.website_url,
         brandName: identity.brand_name,
         brandAliases: run.config.brand_aliases,
+        brandDomains: run.config.brand_domains,
         market: run.config.market,
         maxPages: run.config.max_crawl_pages || 15,
       });
       recordLocalBusinessCost({
+        auditId,
+        orgId: run.org_id || 'unknown',
+        config: run.config,
+        technical,
+      });
+      recordReviewProfileCost({
         auditId,
         orgId: run.org_id || 'unknown',
         config: run.config,
@@ -492,6 +536,7 @@ export async function recrawlTechnicalAndResynthesize(auditId: string): Promise<
     websiteUrl: run.config.website_url,
     brandName: run.config.brand_name,
     brandAliases: run.config.brand_aliases,
+    brandDomains: run.config.brand_domains,
     market: run.config.market,
     maxPages: run.config.max_crawl_pages || 15,
     onProgress: (msg) => {
@@ -501,6 +546,12 @@ export async function recrawlTechnicalAndResynthesize(auditId: string): Promise<
     },
   });
   recordLocalBusinessCost({
+    auditId,
+    orgId: run.org_id || 'unknown',
+    config: run.config,
+    technical,
+  });
+  recordReviewProfileCost({
     auditId,
     orgId: run.org_id || 'unknown',
     config: run.config,
@@ -546,6 +597,7 @@ export async function recrawlTechnicalAndResynthesize(auditId: string): Promise<
       config: refreshed.config,
       scores: refreshed.scores,
       failedTechChecks: failedChecks,
+      techChecks: refreshed.technical?.checks ?? [],
       businessType:
         refreshed.config.business_type || refreshed.technical?.business_type,
       localBusiness: refreshed.technical?.local_business,
@@ -993,6 +1045,7 @@ export async function executeCollectAnalyzeAndReportPipeline(
       config: latestTranslated.config,
       scores: finalScores,
       failedTechChecks: failedChecks,
+      techChecks: latestTranslated.technical?.checks ?? [],
       businessType:
         latestTranslated.config.business_type || latestTranslated.technical?.business_type,
       localBusiness: latestTranslated.technical?.local_business,

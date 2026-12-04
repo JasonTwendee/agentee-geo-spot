@@ -1,8 +1,30 @@
-import type { LocalBusinessProfile } from '../src/types/audit';
+import type {
+  LocalBusinessProfile,
+  ReviewPlatform,
+  ReviewPlatformProfile,
+} from '../src/types/audit';
 
 const DATAFORSEO_BASE = 'https://api.dataforseo.com/v3';
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const CACHE = new Map<string, { at: number; profile: LocalBusinessProfile | null }>();
+
+const REVIEW_PLATFORMS: Array<{
+  platform: ReviewPlatform;
+  domain: string;
+  label: string;
+  pathHint: string;
+}> = [
+  { platform: 'clutch', domain: 'clutch.co', label: 'Clutch', pathHint: 'profile' },
+  { platform: 'goodfirms', domain: 'goodfirms.co', label: 'GoodFirms', pathHint: 'company' },
+  { platform: 'g2', domain: 'g2.com', label: 'G2', pathHint: 'products' },
+  { platform: 'capterra', domain: 'capterra.com', label: 'Capterra', pathHint: 'p' },
+  { platform: 'trustpilot', domain: 'trustpilot.com', label: 'Trustpilot', pathHint: 'review' },
+];
+
+const REVIEW_CACHE = new Map<
+  string,
+  { at: number; result: { profiles: ReviewPlatformProfile[]; cost_usd: number } }
+>();
 
 const COUNTRY_MAP: Record<string, string> = {
   'việt nam': 'Vietnam',
@@ -274,4 +296,135 @@ export async function fetchLocalBusinessProfile(params: {
   } finally {
     clearTimeout(timer);
   }
+}
+
+export function reviewProfileUrlFromBreadcrumb(
+  breadcrumb: string | null | undefined,
+  domain: string
+): string | null {
+  if (!breadcrumb || !breadcrumb.includes('›')) return null;
+  const parts = breadcrumb
+    .split('›')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length < 2) return null;
+  const host = parts[0]
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '')
+    .toLowerCase();
+  if (host !== domain && !host.endsWith(`.${domain}`)) return null;
+  const path = parts.slice(1).join('/').replace(/^\/+|\/+$/g, '');
+  return path ? `https://${host}/${path}` : `https://${host}/`;
+}
+
+/**
+ * Finds B2B review profiles that the company does not necessarily link from
+ * its own website. Uses DataForSEO Google Organic so Clutch/GoodFirms profiles
+ * are recognized even when they are only discoverable through search.
+ */
+export async function fetchReviewPlatformProfiles(params: {
+  brandName: string;
+  brandAliases?: string[];
+  websiteUrl: string;
+  market?: string;
+  text?: string;
+}): Promise<{ profiles: ReviewPlatformProfile[]; cost_usd: number }> {
+  if (!hasDataForSeoCredentials()) return { profiles: [], cost_usd: 0 };
+
+  const auth = basicAuth();
+  if (!auth) return { profiles: [], cost_usd: 0 };
+
+  const locationName = marketCountry(params.market, params.text) ?? 'Vietnam';
+  const brandKeys = [params.brandName, ...(params.brandAliases ?? [])]
+    .map((value) => normalize(value))
+    .filter((value) => value.length >= 3);
+  if (brandKeys.length === 0) return { profiles: [], cost_usd: 0 };
+
+  const cacheKey = `${hostOf(params.websiteUrl)}|${normalize(params.brandName)}|${locationName}`;
+  const cached = REVIEW_CACHE.get(cacheKey);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+    return { profiles: cached.result.profiles, cost_usd: 0 };
+  }
+
+  const profiles: ReviewPlatformProfile[] = [];
+  let totalCost = 0;
+
+  for (const platform of REVIEW_PLATFORMS) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+      const response = await fetch(`${DATAFORSEO_BASE}/serp/google/organic/live/advanced`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${auth}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify([
+          {
+            keyword: `site:${platform.domain}/${platform.pathHint} ${params.brandName}`,
+            location_name: locationName,
+            language_code: 'en',
+            device: 'desktop',
+            os: 'windows',
+            depth: 10,
+          },
+        ]),
+        signal: controller.signal,
+      });
+      if (!response.ok) continue;
+
+      const data = (await response.json()) as {
+        cost?: number;
+        tasks?: Array<{
+          status_code?: number;
+          cost?: number;
+          result?: Array<{ items?: Array<Record<string, unknown>> }>;
+        }>;
+      };
+      const task = data.tasks?.[0];
+      totalCost += typeof task?.cost === 'number' ? task.cost : data.cost ?? 0;
+      if (!task || task.status_code !== 20000) continue;
+
+      const items = task.result?.[0]?.items ?? [];
+      const match = items.find((item) => {
+        if (item.type !== 'organic') return false;
+        const breadcrumb =
+          typeof item.breadcrumb === 'string' ? item.breadcrumb : '';
+        if (!reviewProfileUrlFromBreadcrumb(breadcrumb, platform.domain)) return false;
+        const searchable = normalize(
+          `${item.title ?? ''} ${item.description ?? ''} ${breadcrumb}`
+        );
+        return brandKeys.some((key) => searchable.includes(key));
+      });
+      if (!match) continue;
+
+      const rating =
+        match.rating && typeof match.rating === 'object'
+          ? (match.rating as { value?: unknown; votes_count?: unknown })
+          : null;
+      profiles.push({
+        platform: platform.platform,
+        url:
+          reviewProfileUrlFromBreadcrumb(
+            typeof match.breadcrumb === 'string' ? match.breadcrumb : '',
+            platform.domain
+          ) ?? `https://${platform.domain}/`,
+        title:
+          typeof match.title === 'string' ? match.title : platform.label,
+        rating: typeof rating?.value === 'number' ? rating.value : undefined,
+        reviews_count:
+          typeof rating?.votes_count === 'number' ? rating.votes_count : undefined,
+        source: 'dataforseo_google_organic',
+        fetched_at: new Date().toISOString(),
+      });
+    } catch {
+      // A review platform lookup is optional; never fail the technical audit.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const result = { profiles, cost_usd: totalCost };
+  REVIEW_CACHE.set(cacheKey, { at: Date.now(), result });
+  return result;
 }

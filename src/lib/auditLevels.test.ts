@@ -24,19 +24,19 @@ const allCapabilities: ServerCapabilities = {
 test('maps low/medium/high to question, repeat and crawl counts', () => {
   assert.equal(getAuditLevelConfig('low').question_count, 10);
   assert.equal(getAuditLevelConfig('low').repeat_count, 1);
-  assert.equal(getAuditLevelConfig('low').max_crawl_pages, 10);
+  assert.equal(getAuditLevelConfig('low').max_crawl_pages, 15);
   assert.equal(getAuditLevelConfig('low').max_platforms, 2);
   assert.equal(getAuditLevelConfig('low').default_platforms, 2);
   assert.equal(getAuditLevelConfig('low').retry_question_count, 0);
 
   assert.equal(getAuditLevelConfig('medium').question_count, 25);
   assert.equal(getAuditLevelConfig('medium').repeat_count, 1);
-  assert.equal(getAuditLevelConfig('medium').max_crawl_pages, 20);
+  assert.equal(getAuditLevelConfig('medium').max_crawl_pages, 60);
   assert.equal(getAuditLevelConfig('medium').max_platforms, 3);
 
   assert.equal(getAuditLevelConfig('high').question_count, 50);
   assert.equal(getAuditLevelConfig('high').repeat_count, 1);
-  assert.equal(getAuditLevelConfig('high').max_crawl_pages, 30);
+  assert.equal(getAuditLevelConfig('high').max_crawl_pages, 200);
   assert.equal(getAuditLevelConfig('high').max_platforms, 3);
   assert.equal(getAuditLevelConfig('high').retry_question_count, 10);
   assert.equal(getAuditLevelConfig('high').retry_runs, 2);

@@ -14,7 +14,8 @@ export type CostPurpose =
   | 'synthesize'
   | 'identity'
   | 'blueprint'
-  | 'local_profile';
+  | 'local_profile'
+  | 'review_profiles';
 
 export type CostLineType =
   | 'input'

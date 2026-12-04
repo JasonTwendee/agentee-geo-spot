@@ -7,6 +7,7 @@ import {
 } from '../src/lib/businessType.ts';
 import type {
   CrawledPageSummary,
+  ReviewPlatformProfile,
   TechCheckItem,
   TechCheckResult,
   TechDimensionCode,
@@ -14,10 +15,22 @@ import type {
   TechnicalAuditResult,
 } from '../src/types/audit';
 import { safeFetchPublicUrl, validatePublicUrl } from './urlSecurity.ts';
-import { fetchLocalBusinessProfile } from './dataForSeo.ts';
+import {
+  fetchLocalBusinessProfile,
+  fetchReviewPlatformProfiles,
+} from './dataForSeo.ts';
 
 const BOT_USER_AGENT =
   'Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)';
+
+const REVIEW_PLATFORM_LABELS: Record<string, string> = {
+  clutch: 'Clutch',
+  goodfirms: 'GoodFirms',
+  g2: 'G2',
+  capterra: 'Capterra',
+  trustpilot: 'Trustpilot',
+  designrush: 'DesignRush',
+};
 
 const AI_BOT_NAMES = [
   'GPTBot',
@@ -105,6 +118,36 @@ function parseRobotsTxt(content: string): {
   };
 }
 
+export function scoreTableAndListCoverage(
+  tableCount: number,
+  listCount: number,
+  totalPages: number
+): { score: number; result: TechCheckResult } {
+  if (totalPages <= 0) return { score: 0, result: 'fail' };
+  const tableRatio = tableCount / totalPages;
+  const listRatio = listCount / totalPages;
+  const tablePoints = tableRatio >= 0.2 ? 3 : tableRatio >= 0.05 ? 2 : tableCount >= 1 ? 1 : 0;
+  const listPoints = listRatio >= 0.5 ? 2 : listCount >= 1 ? 1 : 0;
+  const score = tablePoints + listPoints;
+  return {
+    score,
+    result: score >= 5 ? 'pass' : score >= 2 ? 'partial' : 'fail',
+  };
+}
+
+export function scoreB2bEntitySignals(params: {
+  hasLinkedIn: boolean;
+  hasWiki: boolean;
+  hasReviewProfiles: boolean;
+}): { score: number; result: TechCheckResult } {
+  const strong = params.hasLinkedIn && (params.hasWiki || params.hasReviewProfiles);
+  const partial = params.hasLinkedIn || params.hasReviewProfiles;
+  return {
+    score: strong ? 4 : partial ? 2 : 0,
+    result: strong ? 'pass' : partial ? 'partial' : 'fail',
+  };
+}
+
 function collectJsonLdObjects(node: unknown, out: Record<string, unknown>[]) {
   if (!node) return;
   if (Array.isArray(node)) {
@@ -120,7 +163,12 @@ function collectJsonLdObjects(node: unknown, out: Record<string, unknown>[]) {
   }
 }
 
-function parseHtmlPage(url: string, statusCode: number, html: string, baseOrigin: string): ParsedPageData {
+function parseHtmlPage(
+  url: string,
+  statusCode: number,
+  html: string,
+  internalOrigins: Set<string>
+): ParsedPageData {
   const $ = cheerio.load(html);
   const title = $('title').first().text().trim();
   const metaDescription =
@@ -195,7 +243,7 @@ function parseHtmlPage(url: string, statusCode: number, html: string, baseOrigin
       if (resolved.pathname.toLowerCase().endsWith('.pdf')) {
         pdfLinks.add(resolved.toString());
       }
-      if (resolved.origin === baseOrigin) {
+      if (internalOrigins.has(resolved.origin)) {
         resolved.hash = '';
         internalLinks.add(resolved.toString());
       } else if (resolved.protocol === 'http:' || resolved.protocol === 'https:') {
@@ -316,6 +364,7 @@ export async function crawlAndAuditWebsite(params: {
   websiteUrl: string;
   brandName: string;
   brandAliases?: string[];
+  brandDomains?: string[];
   market?: string;
   maxPages?: number;
   onProgress?: (msg: string) => void;
@@ -324,14 +373,36 @@ export async function crawlAndAuditWebsite(params: {
     websiteUrl,
     brandName,
     brandAliases = [],
+    brandDomains = [],
     market = '',
     maxPages = 15,
     onProgress,
   } = params;
   const targetUrl = await validatePublicUrl(websiteUrl);
   const baseOrigin = targetUrl.origin;
+  const secondaryOrigins: string[] = [];
+  for (const domain of brandDomains) {
+    const raw = domain.trim();
+    if (!raw) continue;
+    try {
+      const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+      const validated = await validatePublicUrl(normalized);
+      if (validated.origin !== baseOrigin && !secondaryOrigins.includes(validated.origin)) {
+        secondaryOrigins.push(validated.origin);
+      }
+    } catch {
+      // Ignore invalid secondary domains; they must not fail the primary audit.
+    }
+  }
+  const internalOrigins = new Set([baseOrigin, ...secondaryOrigins]);
 
-  onProgress?.(`Đang kiểm tra robots.txt và sitemap.xml tại ${targetUrl.hostname}...`);
+  onProgress?.(
+    `Đang kiểm tra robots.txt và sitemap.xml tại ${targetUrl.hostname}${
+      secondaryOrigins.length > 0
+        ? ` + ${secondaryOrigins.map((origin) => new URL(origin).hostname).join(', ')}`
+        : ''
+    }...`
+  );
 
   let robotsTxtFound = false;
   let robotsBlocksAi: string[] = [];
@@ -355,17 +426,22 @@ export async function crawlAndAuditWebsite(params: {
 
   let sitemapFound = false;
   let workingSitemapUrl: string | undefined;
-  const candidateUrls: string[] = [targetUrl.toString()];
+  const candidateUrls: string[] = [
+    targetUrl.toString(),
+    ...secondaryOrigins.map((origin) => `${origin}/`),
+  ];
   const sitemapCandidates = [
     ...sitemapUrlsFromRobots,
-    `${baseOrigin}/sitemap.xml`,
-    `${baseOrigin}/sitemap_index.xml`,
+    ...Array.from(internalOrigins).flatMap((origin) => [
+      `${origin}/sitemap.xml`,
+      `${origin}/sitemap_index.xml`,
+    ]),
   ];
 
   const extractLocsFromSitemap = (xml: string) =>
     Array.from(xml.matchAll(/<loc>(.*?)<\/loc>/gi)).map((m) => m[1].trim());
 
-  for (const smUrl of sitemapCandidates.slice(0, 3)) {
+  for (const smUrl of Array.from(new Set(sitemapCandidates)).slice(0, 8)) {
     try {
       const { response, finalUrl } = await safeFetchPublicUrl(smUrl, {
         headers: { 'User-Agent': BOT_USER_AGENT },
@@ -381,7 +457,7 @@ export async function crawlAndAuditWebsite(params: {
           for (const loc of locMatches) {
             try {
               const u = new URL(loc);
-              if (u.origin !== baseOrigin) continue;
+              if (!internalOrigins.has(u.origin)) continue;
               if (loc.endsWith('.xml')) {
                 childSitemaps.push(u.toString());
               } else if (!loc.endsWith('.pdf')) {
@@ -404,7 +480,7 @@ export async function crawlAndAuditWebsite(params: {
                 for (const loc of extractLocsFromSitemap(childXml)) {
                   try {
                     const u = new URL(loc);
-                    if (u.origin === baseOrigin && !loc.endsWith('.xml') && !loc.endsWith('.pdf')) {
+                    if (internalOrigins.has(u.origin) && !loc.endsWith('.xml') && !loc.endsWith('.pdf')) {
                       candidateUrls.push(u.toString());
                     }
                   } catch {
@@ -464,7 +540,7 @@ export async function crawlAndAuditWebsite(params: {
             return null;
           }
           const html = await response.text();
-          return parseHtmlPage(finalUrl, response.status, html, baseOrigin);
+          return parseHtmlPage(finalUrl, response.status, html, internalOrigins);
         } catch {
           return null;
         }
@@ -524,6 +600,18 @@ export async function crawlAndAuditWebsite(params: {
           .join(' '),
       })
     : null;
+  const reviewProfileResult = localBusiness
+    ? { profiles: [] as ReviewPlatformProfile[], cost_usd: 0 }
+    : await fetchReviewPlatformProfiles({
+        brandName,
+        brandAliases,
+        websiteUrl: baseOrigin,
+        market,
+        text: evalPages
+          .map((page) => `${page.title} ${page.metaDescription} ${page.bodyTextSnippet}`)
+          .join(' '),
+      });
+  const reviewProfiles = reviewProfileResult.profiles;
   const allSchemas = new Set(evalPages.flatMap((p) => p.schemaTypes));
   const allSameAs = new Set(evalPages.flatMap((p) => p.sameAsUrls));
   const allExternal = new Set(evalPages.flatMap((p) => p.externalLinks));
@@ -649,17 +737,24 @@ export async function crawlAndAuditWebsite(params: {
     evidence_excerpt: `${chunkPages.length}/${evalPages.length} trang hợp lệ đạt chuẩn phân khối đoạn văn.`,
   });
 
-  const tableOrListPages = evalPages.filter((p) => p.hasTableWithHeader || p.hasList);
+  const tablePages = evalPages.filter((p) => p.hasTableWithHeader);
+  const listPages = evalPages.filter((p) => p.hasList);
+  const tableAndList = scoreTableAndListCoverage(
+    tablePages.length,
+    listPages.length,
+    evalPages.length
+  );
   checks.push({
     id: 'D2-4',
     dimension: 'D2',
     criterion: 'Bảng HTML (có header) & danh sách có cấu trúc',
-    description: 'Bảng biểu và ul/ol giúp LLM trích xuất thông số, so sánh chính xác hơn.',
-    result: tableOrListPages.length >= Math.ceil(evalPages.length * 0.5) ? 'pass' : tableOrListPages.length >= 1 ? 'partial' : 'fail',
-    score: tableOrListPages.length >= Math.ceil(evalPages.length * 0.5) ? 5 : tableOrListPages.length >= 1 ? 2.5 : 0,
+    description:
+      'Bảng so sánh có header giúp LLM trích xuất thông số chính xác; danh sách ul/ol chỉ là tín hiệu bổ trợ, không thay thế bảng so sánh.',
+    result: tableAndList.result,
+    score: tableAndList.score,
     max_score: 5,
-    evidence_url: tableOrListPages[0]?.url ?? (homepage.statusCode < 400 ? homepage.url : undefined),
-    evidence_excerpt: `${evalPages.filter((p) => p.hasTableWithHeader).length} trang có bảng HTML; ${evalPages.filter((p) => p.hasList).length} trang có danh sách cấu trúc.`,
+    evidence_url: tablePages[0]?.url ?? listPages[0]?.url ?? (homepage.statusCode < 400 ? homepage.url : undefined),
+    evidence_excerpt: `${tablePages.length}/${evalPages.length} trang có bảng HTML có header; ${listPages.length}/${evalPages.length} trang có danh sách cấu trúc.`,
   });
 
   const acronymPages = evalPages.filter((p) => p.hasAcronymExplanation);
@@ -931,10 +1026,13 @@ export async function crawlAndAuditWebsite(params: {
         : 'Thiếu thuộc tính sameAs trong schema thực thể.',
   });
 
-  const allUrlsCombined = [...allSameAs, ...allExternal];
+  const reviewProfileUrls = reviewProfiles.map((profile) => profile.url);
+  const allUrlsCombined = [...allSameAs, ...allExternal, ...reviewProfileUrls];
   const hasLinkedIn = allUrlsCombined.some((u) => u.includes('linkedin.com'));
   const hasWiki = allUrlsCombined.some((u) => u.includes('wikipedia.org') || u.includes('wikidata.org'));
-  const hasReviews = allUrlsCombined.some((u) => /(clutch\.co|g2\.com|trustpilot|goodfirms|capterra)/i.test(u));
+  const hasReviews =
+    reviewProfiles.length > 0 ||
+    allUrlsCombined.some((u) => /(clutch\.co|g2\.com|trustpilot|goodfirms|capterra)/i.test(u));
   const hasLocalGoogle = allUrlsCombined.some((u) =>
     /(google\.[^/]+\/maps|g\.page|goo\.gl\/maps|maps\.app\.goo\.gl|business\.google)/i.test(u)
   );
@@ -970,16 +1068,40 @@ export async function crawlAndAuditWebsite(params: {
           } · Facebook/Instagram/TikTok: ${hasSocial ? 'Có' : 'Không'}.`,
     });
   } else {
+    const entitySignals = scoreB2bEntitySignals({
+      hasLinkedIn,
+      hasWiki,
+      hasReviewProfiles: reviewProfiles.length > 0,
+    });
+    const reviewSummary =
+      reviewProfiles.length > 0
+        ? reviewProfiles
+            .map((profile) => {
+              const rating = profile.rating
+                ? ` ${profile.rating.toFixed(1)}/5`
+                : '';
+              const votes =
+                typeof profile.reviews_count === 'number'
+                  ? ` (${profile.reviews_count} review)`
+                  : '';
+              return `${REVIEW_PLATFORM_LABELS[profile.platform] ?? profile.platform}${rating}${votes}`;
+            })
+            .join(', ')
+        : hasReviews
+          ? 'Có liên kết từ website'
+          : 'Không';
     checks.push({
       id: 'D5-2',
       dimension: 'D5',
-      criterion: 'Liên kết LinkedIn / Wikipedia / Nền tảng đánh giá B2B',
+      criterion: 'LinkedIn / Wikipedia / Nền tảng đánh giá B2B',
       description: `Tín hiệu thực thể từ bên thứ ba phù hợp với ${getBusinessTypeGuidance(businessType).label} (${getBusinessTypeGuidance(businessType).thirdPartyPlatforms}).`,
-      result: hasLinkedIn && (hasWiki || hasReviews) ? 'pass' : hasLinkedIn || hasReviews ? 'partial' : 'fail',
-      score: hasLinkedIn && (hasWiki || hasReviews) ? 4 : hasLinkedIn || hasReviews ? 2 : 0,
+      result: entitySignals.result,
+      score: entitySignals.score,
       max_score: 4,
-      evidence_url: homepage.statusCode < 400 ? homepage.url : undefined,
-      evidence_excerpt: `LinkedIn: ${hasLinkedIn ? 'Có' : 'Không'} · Wikipedia/Wikidata: ${hasWiki ? 'Có' : 'Không'} · Review platforms: ${hasReviews ? 'Có' : 'Không'}.`,
+      evidence_url:
+        reviewProfiles[0]?.url ??
+        (homepage.statusCode < 400 ? homepage.url : undefined),
+      evidence_excerpt: `LinkedIn: ${hasLinkedIn ? 'Có' : 'Không'} · Wikipedia/Wikidata: ${hasWiki ? 'Có' : 'Không'} · Review platforms: ${reviewSummary}.`,
     });
   }
 
@@ -1086,6 +1208,8 @@ export async function crawlAndAuditWebsite(params: {
     readiness_tier: getTechnicalReadinessTier(totalScore),
     business_type: businessType,
     local_business: localProfile ?? undefined,
+    review_profiles: reviewProfiles.length > 0 ? reviewProfiles : undefined,
+    review_profiles_cost_usd: reviewProfileResult.cost_usd || undefined,
     pages_crawled: crawledPages.length,
     robots_txt_found: robotsTxtFound,
     robots_blocks_ai: robotsBlocksAi,
