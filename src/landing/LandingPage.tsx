@@ -53,10 +53,6 @@ const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffec
 
 const primaryButton =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow';
-const yellowButton =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-brand-yellow px-5 text-sm font-semibold text-ink transition-colors hover:bg-yellow-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink';
-const outlineButton =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/25 px-5 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow';
 
 function Reveal({
   children,
@@ -761,31 +757,31 @@ function HeroRadar() {
       fill="none"
       aria-hidden="true"
     >
-      <circle cx="410" cy="410" r="360" stroke="white" strokeOpacity="0.16" />
-      <circle cx="410" cy="410" r="290" stroke="white" strokeOpacity="0.12" strokeDasharray="5 10" />
-      <circle cx="410" cy="410" r="215" stroke="white" strokeOpacity="0.1" />
-      <circle cx="410" cy="410" r="135" stroke="white" strokeOpacity="0.08" />
-      <path d="M410 50v720M50 410h720" stroke="white" strokeOpacity="0.1" />
-      <path d="M410 410L650 210M410 410L230 610" stroke="white" strokeOpacity="0.12" />
+      <circle cx="410" cy="410" r="360" stroke="#0e4f45" strokeOpacity="0.16" />
+      <circle cx="410" cy="410" r="290" stroke="#0e4f45" strokeOpacity="0.12" strokeDasharray="5 10" />
+      <circle cx="410" cy="410" r="215" stroke="#0e4f45" strokeOpacity="0.1" />
+      <circle cx="410" cy="410" r="135" stroke="#0e4f45" strokeOpacity="0.08" />
+      <path d="M410 50v720M50 410h720" stroke="#0e4f45" strokeOpacity="0.1" />
+      <path d="M410 410L650 210M410 410L230 610" stroke="#0e4f45" strokeOpacity="0.12" />
       <path d="M410 410L640 520" stroke="#ffd02f" strokeOpacity="0.5" strokeWidth="1.5" />
       <circle cx="410" cy="410" r="4" fill="#ffd02f" />
       <circle cx="640" cy="520" r="5" fill="#ffd02f" fillOpacity="0.9" />
-      <circle cx="650" cy="210" r="4" fill="white" fillOpacity="0.55" />
-      <circle cx="230" cy="610" r="3" fill="white" fillOpacity="0.4" />
-      <circle cx="410" cy="120" r="3" fill="white" fillOpacity="0.35" />
+      <circle cx="650" cy="210" r="4" fill="#0e4f45" fillOpacity="0.55" />
+      <circle cx="230" cy="610" r="3" fill="#0e4f45" fillOpacity="0.4" />
+      <circle cx="410" cy="120" r="3" fill="#0e4f45" fillOpacity="0.35" />
     </svg>
   );
 }
 
 function Hero() {
   return (
-    <section id="top" className="landing-hero-bg relative overflow-hidden text-white" aria-labelledby="hero-title">
-      <div className="landing-hero-grid pointer-events-none absolute inset-0" aria-hidden="true" />
+    <section id="top" className="landing-wa-hero relative overflow-hidden text-ink" aria-labelledby="hero-title">
+      <div className="landing-wa-grid pointer-events-none absolute inset-0" aria-hidden="true" />
       <HeroRadar />
       <div className="relative mx-auto grid w-full max-w-6xl gap-14 px-5 pb-20 pt-16 sm:px-8 sm:pb-24 sm:pt-20 lg:grid-cols-[1.02fr_0.98fr] lg:items-center lg:gap-16 lg:pb-28 lg:pt-24">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-brand-yellow">
-            <span className="h-1.5 w-1.5 rounded-full bg-brand-yellow" aria-hidden="true" />
+          <div className="inline-flex items-center gap-2 rounded-full border border-brand/15 bg-brand-soft px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-brand">
+            <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
             Đo mức độ hiện diện trên AI
           </div>
 
@@ -794,49 +790,54 @@ function Hero() {
             className="mt-6 max-w-[680px] text-[40px] font-semibold leading-[1.04] tracking-[-0.04em] sm:text-[54px] lg:text-[62px]"
           >
             Khách hàng đang hỏi AI.
-            <span className="block text-brand-yellow">AI có đang chọn bạn?</span>
+            <span className="block text-brand">AI có đang chọn bạn?</span>
           </h1>
 
-          <p className="mt-6 max-w-[590px] text-[15px] leading-7 text-white/80 sm:text-base">
+          <p className="mt-6 max-w-[590px] text-[15px] leading-7 text-slate-ink sm:text-base">
             GEOSpot đo mức độ thương hiệu của bạn được nhắc tới và gợi ý trên ChatGPT, Claude, Gemini.
             So sánh với đối thủ và chỉ ra việc cần làm.
           </p>
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <a href={LOGIN_HREF} className={yellowButton}>
+            <a href={LOGIN_HREF} className={primaryButton}>
               Bắt đầu đánh giá
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </a>
-            <a href="#cach-hoat-dong" className={outlineButton}>
+            <a href="#cach-hoat-dong" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-hairline bg-canvas px-5 text-sm font-semibold text-ink transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
               Xem cách hoạt động
             </a>
           </div>
 
-          <div className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-[11px] font-medium text-white/70">
+          <div className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-[11px] font-medium text-slate-ink">
             <span className="inline-flex items-center gap-1.5">
-              <Check className="h-3.5 w-3.5 text-brand-yellow" aria-hidden="true" />
+              <Check className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
               Số liệu được tính tự động
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Check className="h-3.5 w-3.5 text-brand-yellow" aria-hidden="true" />
+              <Check className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
               Có nguyên văn câu trả lời AI
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Check className="h-3.5 w-3.5 text-brand-yellow" aria-hidden="true" />
+              <Check className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
               Báo cáo 10-13 trang
             </span>
           </div>
 
-          <p className="mt-4 text-[11px] text-white/70">
+          <p className="mt-4 text-[11px] text-slate-ink">
             Chưa có tài khoản?{' '}
-            <a href={`mailto:${CONTACT.email}`} className="font-semibold text-brand-yellow hover:underline">
+            <a href={`mailto:${CONTACT.email}`} className="font-semibold text-brand hover:underline">
               Liên hệ tư vấn
             </a>
           </p>
         </div>
 
-        <div>
-          <HeroReport />
+        <div className="relative">
+          <div className="absolute -inset-4 rounded-[42px] bg-brand-soft/70" aria-hidden="true" />
+          <div className="relative rounded-[34px] bg-[#e8f5f0] p-4 sm:p-5">
+            <div className="pointer-events-none absolute -left-6 top-10 h-24 w-24 rounded-full bg-brand-yellow/30 blur-2xl" aria-hidden="true" />
+            <div className="pointer-events-none absolute -right-8 bottom-12 h-32 w-32 rounded-full bg-brand/10 blur-2xl" aria-hidden="true" />
+            <HeroReport />
+          </div>
         </div>
       </div>
     </section>
@@ -1040,25 +1041,26 @@ function ReportShowcase() {
   return (
     <section
       id="bao-cao"
-      className="landing-section relative overflow-hidden bg-brand-dark py-20 text-white sm:py-24"
+      className="landing-section relative overflow-hidden bg-[#eaf5ef] py-20 text-ink sm:py-24"
       aria-labelledby="bao-cao-title"
     >
-      <div className="landing-hero-grid pointer-events-none absolute inset-0 opacity-60" aria-hidden="true" />
+      <div className="pointer-events-none absolute -right-24 top-10 h-80 w-80 rounded-full bg-yellow-light/70 blur-3xl" aria-hidden="true" />
+      <div className="pointer-events-none absolute -left-24 bottom-0 h-72 w-72 rounded-full bg-brand/10 blur-3xl" aria-hidden="true" />
       <div className="relative mx-auto grid w-full max-w-6xl gap-12 px-5 sm:px-8 lg:grid-cols-[0.85fr_1.15fr] lg:items-center lg:gap-16">
         <Reveal>
-          <SectionLabel tone="dark">Báo cáo</SectionLabel>
+          <SectionLabel>Báo cáo</SectionLabel>
           <h2
             id="bao-cao-title"
             className="mt-4 max-w-[470px] text-3xl font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[40px]"
           >
             Không phải một bảng số liệu khô khan. Đây là bản chẩn đoán có bằng chứng.
           </h2>
-          <p className="mt-5 max-w-[470px] text-sm leading-7 text-white/75">
+          <p className="mt-5 max-w-[470px] text-sm leading-7 text-slate-ink">
             Mỗi kết luận đều gắn với câu trả lời AI, nền tảng và thời điểm đo. Đội marketing đọc được,
             kiểm tra lại được và biết việc gì cần làm trước.
           </p>
 
-          <ul className="mt-7 space-y-3 text-[13px] text-white/85">
+          <ul className="mt-7 space-y-3 text-[13px] text-slate-ink">
             {[
               'Điểm GEO, mức độ hiển thị và điểm kỹ thuật',
               'Hiệu suất từng nền tảng AI',
@@ -1066,7 +1068,7 @@ function ReportShowcase() {
               'Kế hoạch hành động theo ưu tiên và công sức',
             ].map((item) => (
               <li key={item} className="flex items-start gap-2.5">
-                <Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-yellow" aria-hidden="true" />
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
                 {item}
               </li>
             ))}
@@ -1074,7 +1076,7 @@ function ReportShowcase() {
 
           <a
             href={`mailto:${CONTACT.email}`}
-            className="mt-6 inline-flex items-center gap-2 text-[12px] font-semibold text-brand-yellow hover:underline"
+            className="mt-6 inline-flex items-center gap-2 text-[12px] font-semibold text-brand hover:underline"
           >
             Nhận báo cáo mẫu đầy đủ
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1082,7 +1084,7 @@ function ReportShowcase() {
         </Reveal>
 
         <Reveal
-          className="report-card-stack rounded-[26px] bg-canvas p-3 text-ink shadow-[0_30px_80px_-20px_rgba(0,0,0,0.45)] sm:p-4"
+          className="report-card-stack rounded-[26px] bg-canvas p-3 text-ink shadow-[0_26px_70px_-32px_rgba(14,79,69,0.35)] sm:p-4"
           delay={80}
         >
           <div className="flex items-center justify-between gap-3 border-b border-hairline px-2 pb-3">
@@ -1122,7 +1124,7 @@ function ReportShowcase() {
             id="report-panel"
             role="tabpanel"
             aria-labelledby={`report-tab-${activeTab}`}
-            className="flex min-h-[540px] flex-col p-2 pt-4"
+            className="flex min-h-[560px] flex-col p-2 pt-4 lg:min-h-[540px]"
           >
             {activeTab === 'overview' && (
               <div className="flex flex-1 flex-col">
@@ -1159,6 +1161,19 @@ function ReportShowcase() {
                       ]}
                     />
                   </div>
+                </div>
+
+                <div className="mt-4 grid grid-cols-3 gap-2">
+                  {PLATFORM_BARS.map((platform) => (
+                    <div key={platform.name} className="rounded-xl bg-surface p-2.5">
+                      <div className="text-[8px] font-semibold uppercase tracking-[0.06em] text-muted-ink">
+                        {platform.name}
+                      </div>
+                      <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">
+                        {platform.score}
+                      </div>
+                    </div>
+                  ))}
                 </div>
 
                 <div className="mt-auto rounded-xl bg-surface p-3 text-[11px] leading-5 text-slate-ink">
@@ -1440,29 +1455,29 @@ function AboutUs() {
   return (
     <section
       id="ve-chung-toi"
-      className="landing-section relative overflow-hidden bg-ink-deep py-20 text-white sm:py-24"
+      className="landing-section landing-warm relative overflow-hidden py-20 text-ink sm:py-24"
       aria-labelledby="ve-chung-toi-title"
     >
-      <div className="landing-hero-grid pointer-events-none absolute inset-0 opacity-50" aria-hidden="true" />
+      <div className="pointer-events-none absolute -right-24 top-10 h-80 w-80 rounded-full bg-brand-soft/70 blur-3xl" aria-hidden="true" />
       <div className="relative mx-auto w-full max-w-6xl px-5 sm:px-8">
         <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
           <Reveal>
-            <SectionLabel tone="dark">Về chúng tôi</SectionLabel>
+            <SectionLabel>Về chúng tôi</SectionLabel>
             <h2
               id="ve-chung-toi-title"
               className="mt-4 max-w-[500px] text-3xl font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[40px]"
             >
               Những người đang xây GEOSpot.
             </h2>
-            <p className="mt-5 max-w-[500px] text-sm leading-7 text-white/75">
+            <p className="mt-5 max-w-[500px] text-sm leading-7 text-slate-ink">
               GEOSpot là sản phẩm của Twendee Software. Chúng tôi làm công cụ này để đội marketing
               Việt Nam có cùng một cách đo và nói về hiển thị trên AI.
             </p>
 
             <div className="mt-7 space-y-3">
               {VALUES.map((value) => (
-                <div key={value} className="flex items-start gap-2.5 text-[13px] leading-6 text-white/85">
-                  <Check className="mt-1 h-4 w-4 shrink-0 text-brand-yellow" aria-hidden="true" />
+                <div key={value} className="flex items-start gap-2.5 text-[13px] leading-6 text-slate-ink">
+                  <Check className="mt-1 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
                   {value}
                 </div>
               ))}
@@ -1472,7 +1487,7 @@ function AboutUs() {
               href={CONTACT.website}
               target="_blank"
               rel="noreferrer"
-              className="mt-8 inline-flex items-center gap-2 text-[12px] font-semibold text-brand-yellow hover:underline"
+              className="mt-8 inline-flex items-center gap-2 text-[12px] font-semibold text-brand hover:underline"
             >
               Twendee Software
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1482,24 +1497,24 @@ function AboutUs() {
           <div className="grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {TEAM.map((member, index) => (
               <Reveal key={member.name} className="h-full" delay={index * 70}>
-                <article className="flex h-full flex-row items-start gap-3 rounded-[22px] border border-white/10 bg-white/[0.04] p-3 sm:flex-col sm:items-stretch sm:gap-0">
+                <article className="flex h-full flex-row items-start gap-3 rounded-[22px] border border-hairline-soft bg-canvas p-3 shadow-card sm:flex-col sm:items-stretch sm:gap-0">
                 <div className="w-20 shrink-0 sm:w-full">
                   <TeamPhoto member={member} />
                 </div>
                 <div className="flex flex-1 flex-col px-0 pb-0 pt-0 sm:px-1 sm:pb-1 sm:pt-4">
-                  <div className="text-[13px] font-semibold text-white">{member.name}</div>
-                  <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-brand-yellow">
+                  <div className="text-[13px] font-semibold text-ink">{member.name}</div>
+                  <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-brand">
                     {member.role}
                   </div>
-                  <p className="mt-2 text-[12px] leading-5 text-white/65">{member.bio}</p>
-                  <div className="mt-auto hidden items-center justify-between border-t border-white/10 pt-3 text-[9px] font-semibold uppercase tracking-[0.12em] text-white/40 sm:flex">
+                  <p className="mt-2 text-[12px] leading-5 text-slate-ink">{member.bio}</p>
+                  <div className="mt-auto hidden items-center justify-between border-t border-hairline-soft pt-3 text-[9px] font-semibold uppercase tracking-[0.12em] text-muted-ink sm:flex">
                     <span>Twendee</span>
                     {member.linkedin && (
                       <a
                         href={member.linkedin}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-brand-yellow/80 transition-colors hover:bg-white/10 hover:text-brand-yellow"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-brand/80 transition-colors hover:bg-surface hover:text-brand"
                         aria-label={`LinkedIn của ${member.name}`}
                       >
                         <Linkedin className="h-3 w-3" aria-hidden="true" />
@@ -1565,32 +1580,32 @@ function FinalCta() {
   return (
     <section id="lien-he" className="landing-section landing-warm pb-20 sm:pb-24" aria-labelledby="lien-he-title">
       <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
-        <Reveal className="relative overflow-hidden rounded-[28px] bg-brand-yellow px-6 py-10 sm:px-10 sm:py-12 lg:px-14">
-          <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full border border-ink/10" aria-hidden="true" />
-          <div className="pointer-events-none absolute -bottom-24 right-16 h-64 w-64 rounded-full border border-ink/10" aria-hidden="true" />
+        <Reveal className="relative overflow-hidden rounded-[32px] bg-brand px-6 py-10 sm:px-10 sm:py-12 lg:px-14">
+          <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full border border-white/15" aria-hidden="true" />
+          <div className="pointer-events-none absolute -bottom-24 right-16 h-64 w-64 rounded-full border border-white/10" aria-hidden="true" />
           <div className="relative grid gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
             <div>
-              <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-ink/80">
+              <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-yellow">
                 Bắt đầu từ một câu hỏi
               </div>
               <h2
                 id="lien-he-title"
-                className="mt-3 max-w-[620px] text-3xl font-semibold leading-[1.08] tracking-[-0.03em] text-ink sm:text-[40px]"
+                className="mt-3 max-w-[620px] text-3xl font-semibold leading-[1.08] tracking-[-0.03em] text-white sm:text-[40px]"
               >
                 Bạn đã sẵn sàng biết AI đang nói gì về thương hiệu của mình?
               </h2>
-              <p className="mt-4 max-w-[560px] text-sm leading-7 text-ink/80">
+              <p className="mt-4 max-w-[560px] text-sm leading-7 text-white/75">
                 Đăng nhập để bắt đầu, hoặc liên hệ đội ngũ GEOSpot để được tư vấn trước khi đo.
               </p>
             </div>
             <div className="flex flex-col gap-2.5 sm:flex-row lg:flex-col lg:items-stretch">
-              <a href={LOGIN_HREF} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+              <a href={LOGIN_HREF} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-brand-yellow px-5 text-sm font-semibold text-ink transition-colors hover:bg-yellow-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
                 Đăng nhập & bắt đầu
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </a>
               <a
                 href={`mailto:${CONTACT.email}`}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-ink/20 px-5 text-sm font-semibold text-ink transition-colors hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/25 px-5 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
               >
                 <Mail className="h-4 w-4" aria-hidden="true" />
                 Liên hệ tư vấn

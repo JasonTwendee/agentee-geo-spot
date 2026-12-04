@@ -40,26 +40,26 @@ body {
   will-change: auto;
 }
 
-.landing-hero-bg {
+.landing-wa-hero {
   background:
-    radial-gradient(ellipse 80% 60% at 12% 0%, rgba(255, 208, 47, 0.14), transparent 55%),
-    radial-gradient(ellipse 70% 70% at 92% 18%, rgba(63, 111, 95, 0.45), transparent 60%),
-    linear-gradient(180deg, #0b2b26 0%, #093b34 100%);
+    radial-gradient(ellipse 60% 55% at 10% 8%, rgba(255, 208, 47, 0.18), transparent 55%),
+    radial-gradient(ellipse 60% 60% at 92% 12%, rgba(14, 79, 69, 0.12), transparent 58%),
+    #fbfaf7;
 }
 
-.landing-hero-grid {
+.landing-wa-grid {
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+    linear-gradient(rgba(14, 79, 69, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(14, 79, 69, 0.04) 1px, transparent 1px);
   background-size: 56px 56px;
-  mask-image: linear-gradient(to bottom, black 0%, rgba(0, 0, 0, 0.55) 58%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, black 0%, rgba(0, 0, 0, 0.55) 58%, transparent 100%);
+  mask-image: linear-gradient(to bottom, black 0%, rgba(0, 0, 0, 0.5) 62%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, rgba(0, 0, 0, 0.5) 62%, transparent 100%);
 }
 
 .report-paper {
   box-shadow:
-    0 34px 80px -24px rgba(0, 0, 0, 0.5),
-    0 2px 0 rgba(255, 255, 255, 0.7) inset;
+    0 30px 70px -28px rgba(14, 79, 69, 0.32),
+    0 2px 0 rgba(255, 255, 255, 0.8) inset;
 }
 
 .landing-warm {
@@ -82,9 +82,9 @@ body {
   position: absolute;
   inset: 12px;
   z-index: -1;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(14, 79, 69, 0.1);
   border-radius: 26px;
-  background: rgba(255, 255, 255, 0.035);
+  background: rgba(255, 255, 255, 0.58);
 }
 
 .report-card-stack::before {
