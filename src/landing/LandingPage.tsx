@@ -49,6 +49,7 @@ import {
 // `/app` is protected by the server; anonymous visitors are redirected through
 // Keycloak with the correct return path, while signed-in users go straight in.
 const LOGIN_HREF = '/app';
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 const primaryButton =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow';
@@ -68,7 +69,7 @@ function Reveal({
 }) {
   const ref = useRef<HTMLDivElement>(null);
 
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
 
@@ -492,7 +493,7 @@ function HeroReport() {
             <div className="mt-2">
               <div className="flex items-center justify-between text-[8px] font-semibold text-muted-ink">
                 <span>Xu hướng 5 lần đo</span>
-                <span className="text-success">+24.4</span>
+                <span className="text-success-strong">+24.4</span>
               </div>
               <TrendSparkline values={[44, 52, 58, 61, 68.4]} />
             </div>
@@ -570,6 +571,78 @@ function HeroReport() {
   );
 }
 
+function StructuredData() {
+  const base = 'https://geospot.agentee.digital';
+  const graph = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Organization',
+        '@id': `${base}/#organization`,
+        name: 'Twendee Software',
+        url: 'https://twendeesoft.com',
+        logo: `${base}/og/geospot-logo.png`,
+        email: CONTACT.email,
+        address: {
+          '@type': 'PostalAddress',
+          streetAddress: 'Tầng 7, Detech Tower, 8 Tôn Thất Thuyết',
+          addressLocality: 'Cầu Giấy',
+          addressRegion: 'Hà Nội',
+          addressCountry: 'VN',
+        },
+        contactPoint: {
+          '@type': 'ContactPoint',
+          email: CONTACT.email,
+          contactType: 'customer support',
+          availableLanguage: ['Vietnamese', 'English'],
+        },
+        sameAs: [
+          'https://www.linkedin.com/company/twendee',
+          'https://www.facebook.com/twendeesoft',
+        ],
+      },
+      {
+        '@type': 'WebSite',
+        '@id': `${base}/#website`,
+        url: `${base}/`,
+        name: 'GEOSpot',
+        inLanguage: 'vi-VN',
+        publisher: { '@id': `${base}/#organization` },
+      },
+      {
+        '@type': 'SoftwareApplication',
+        '@id': `${base}/#software`,
+        name: 'GEOSpot',
+        applicationCategory: 'BusinessApplication',
+        operatingSystem: 'Web',
+        url: `${base}/`,
+        description:
+          'Đo lường mức độ thương hiệu được nhắc tới và gợi ý trên các nền tảng AI, so sánh với đối thủ và đề xuất kế hoạch hành động.',
+        inLanguage: 'vi-VN',
+        publisher: { '@id': `${base}/#organization` },
+        featureList: SERVICES.map((service) => service.title),
+        screenshot: `${base}/og/geospot-cover.png`,
+      },
+      {
+        '@type': 'FAQPage',
+        '@id': `${base}/#faq`,
+        mainEntity: FAQS.map((faq) => ({
+          '@type': 'Question',
+          name: faq.q,
+          acceptedAnswer: { '@type': 'Answer', text: faq.a },
+        })),
+      },
+    ],
+  };
+
+  return (
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(graph) }}
+    />
+  );
+}
+
 function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -597,7 +670,7 @@ function Header() {
       }`}
     >
       <div className="mx-auto flex h-[72px] w-full max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
-        <a href="#top" className="flex shrink-0 items-center gap-2.5" aria-label="Về đầu trang GEOSpot">
+        <a href="#top" className="flex shrink-0 items-center gap-2.5">
           <BrandMark size={36} />
           <span className="flex flex-col leading-none">
             <span className="font-display text-[17px] font-bold tracking-tight text-ink">GEOSpot</span>
@@ -605,6 +678,7 @@ function Header() {
               by Agentee
             </span>
           </span>
+          <span className="sr-only">Về đầu trang</span>
         </a>
 
         <nav className="hidden items-center gap-7 lg:flex" aria-label="Điều hướng chính">
@@ -709,7 +783,7 @@ function Hero() {
       <div className="landing-hero-grid pointer-events-none absolute inset-0" aria-hidden="true" />
       <HeroRadar />
       <div className="relative mx-auto grid w-full max-w-6xl gap-14 px-5 pb-20 pt-16 sm:px-8 sm:pb-24 sm:pt-20 lg:grid-cols-[1.02fr_0.98fr] lg:items-center lg:gap-16 lg:pb-28 lg:pt-24">
-        <div className="landing-fade-up">
+        <div>
           <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-brand-yellow">
             <span className="h-1.5 w-1.5 rounded-full bg-brand-yellow" aria-hidden="true" />
             Đo mức độ hiện diện trên AI
@@ -761,7 +835,7 @@ function Hero() {
           </p>
         </div>
 
-        <div className="landing-fade-up landing-fade-up-delay-1">
+        <div>
           <HeroReport />
         </div>
       </div>
@@ -1063,7 +1137,7 @@ function ReportShowcase() {
                 <div className="mt-4 rounded-xl border border-hairline-soft p-3">
                   <div className="flex items-center justify-between text-[9px] font-semibold">
                     <span className="text-muted-ink">Xu hướng 5 lần đo</span>
-                    <span className="text-success">+24.4 điểm</span>
+                    <span className="text-success-strong">+24.4 điểm</span>
                   </div>
                   <TrendSparkline
                     values={[44, 52, 58, 61, 68.4]}
@@ -1193,7 +1267,7 @@ function ReportShowcase() {
                 <div className="mt-3 rounded-xl border border-hairline-soft p-3">
                   <div className="flex items-center justify-between text-[10px] font-semibold">
                     <span className="text-slate-ink">Tác động ước tính</span>
-                    <span className="text-success">+8 đến +12 điểm</span>
+                    <span className="text-success-strong">+8 đến +12 điểm</span>
                   </div>
                   <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-hairline-soft">
                     <div className="h-full w-2/3 rounded-full bg-brand" />
@@ -1596,6 +1670,7 @@ function Footer() {
 export default function LandingPage() {
   return (
     <div className="landing-root min-h-screen bg-canvas">
+      <StructuredData />
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-full focus:bg-brand focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"

@@ -9,7 +9,7 @@
   --color-ink-deep: #0b2b26;
   --color-charcoal: #24332f;
   --color-slate-ink: #4f5f5a;
-  --color-muted-ink: #687a74;
+  --color-muted-ink: #5f716b;
   --color-canvas: #ffffff;
   --color-surface: #f5f8f6;
   --color-surface-soft: #fafcfa;
@@ -27,6 +27,7 @@
   --color-coral-light: #ffdcd5;
   --color-lavender: #eef2ff;
   --color-success: #0f8f62;
+  --color-success-strong: #0a6b4a;
 
   --radius-card: 16px;
   --radius-feature: 26px;

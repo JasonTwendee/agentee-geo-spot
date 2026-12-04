@@ -1010,7 +1010,7 @@ async function startServer() {
     app.get(APP_PATH, sendApp);
     app.get(`${APP_PATH}/*`, sendApp);
     app.get('*', (_req, res) => {
-      res.redirect('/');
+      res.status(404).sendFile(path.join(distDir, '404.html'));
     });
   }
 
