@@ -174,7 +174,11 @@ function cacheProbeResult(key: string, result: CitationProbeResult) {
 export async function resolveAndVerifyCitations(
   rawCitations: Array<{ url: string; title: string }>,
   websiteUrl: string,
-  options: { probeFn?: CitationProbeFn; concurrency?: number } = {}
+  options: {
+    probeFn?: CitationProbeFn;
+    concurrency?: number;
+    brandDomains?: string[];
+  } = {}
 ): Promise<CitationItem[]> {
   if (rawCitations.length === 0) return [];
   const probeFn = options.probeFn ?? defaultProbeCitationUrl;
@@ -211,7 +215,7 @@ export async function resolveAndVerifyCitations(
         url: cleanFinalUrl,
         title: resolvedTitle,
         domain,
-        is_brand_domain: isDomainMatch(cleanFinalUrl, websiteUrl),
+        is_brand_domain: isDomainMatch(cleanFinalUrl, websiteUrl, options.brandDomains),
         original_url: cleanFinalUrl !== cleanOriginal ? item.url : undefined,
         http_status: probe.httpStatus,
         is_alive: isAlive,

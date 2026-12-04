@@ -18,6 +18,7 @@ import {
   CATEGORY_LABELS,
   getGeoHealth,
   isSelfProviderName,
+  SCORING_RULES,
   VISIBILITY_LEVEL_LABELS,
 } from '../lib/scoring';
 import { plainTechReason } from '../lib/techCopy';
@@ -125,7 +126,13 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
       };
       bucket.items.push(response);
       for (const provider of response.analysis.providers_listed ?? []) {
-        if (isSelfProviderName(provider.name, config.brand_name, config.brand_aliases)) continue;
+        if (
+          isSelfProviderName(provider.name, config.brand_name, [
+            ...config.brand_aliases,
+            ...(config.owned_products ?? []),
+          ])
+        )
+          continue;
         bucket.competitors.set(provider.name, (bucket.competitors.get(provider.name) ?? 0) + 1);
       }
       for (const citation of response.citations) {
@@ -155,6 +162,9 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
           label: CATEGORY_LABELS[category],
           // Use the scoring scope so every table shares one sample denominator.
           sample: score?.sample_count ?? bucket.items.length,
+          questionCount:
+            score?.question_count ??
+            new Set(bucket.items.map((item) => item.question_id)).size,
           score: score?.score ?? null,
           mentionedRate:
             score?.mentioned_rate ??
@@ -167,7 +177,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
         };
       })
       .filter((item): item is NonNullable<typeof item> => Boolean(item));
-  }, [audit.questions, audit.responses, config.brand_aliases, config.brand_name, config.repeat_count, depth.showQuestionGroupAnalysis, scores]);
+  }, [audit.questions, audit.responses, config.brand_aliases, config.brand_name, config.owned_products, config.repeat_count, depth.showQuestionGroupAnalysis, scores]);
 
   const groupedAppendix = useMemo(() => {
     const qMap = new Map<string, AuditQuestion>(audit.questions.map((q) => [q.id, q]));
@@ -249,53 +259,49 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
     : '';
   const validResponses = scores?.valid_responses_count ?? 0;
   const missingResponses = scores?.missing_responses_count ?? 0;
+  const ledger = scores?.sample_ledger;
   const totalResponses = validResponses + missingResponses;
   const coveragePct =
     totalResponses > 0 ? Math.round((validResponses / totalResponses) * 100) : 100;
-  const expectedPerPlatform = Math.max(
-    1,
-    audit.questions.filter((question) => question.approved).length *
-      Math.max(1, config.repeat_count || 1)
-  );
   const lowSamplePlatforms = scores
-    ? scores.by_platform.filter((platform) => platform.sample_count < expectedPerPlatform * 0.5)
+    ? scores.by_platform.filter((platform) => platform.status !== 'ok')
     : [];
   const funnelRows = scores
     ? [
         {
           label: 'AI có nhắc tới bạn',
-          desc: 'Thương hiệu xuất hiện trong câu trả lời',
-          value: scores.mentioned_rate,
+          desc: 'Thương hiệu xuất hiện, không tính câu phủ định',
+          value: scores.unbranded_mentioned_rate ?? scores.mentioned_rate,
         },
         {
           label: 'AI chủ động gợi ý bạn',
           desc: 'AI đề xuất thương hiệu cho nhu cầu người hỏi',
-          value: scores.recommended_rate,
+          value: scores.unbranded_recommended_rate ?? scores.recommended_rate,
         },
         {
           label: 'Nằm trong 10 gợi ý đầu',
           desc: 'Top 10 nhà cung cấp được AI liệt kê',
-          value: top10Rate,
+          value: scores.unbranded_top10_rate ?? top10Rate,
         },
         {
           label: 'Nằm trong 5 gợi ý đầu',
           desc: 'Top 5 nhà cung cấp được AI liệt kê',
-          value: top5Rate,
+          value: scores.unbranded_top5_rate ?? top5Rate,
         },
         {
           label: 'Nằm trong 3 gợi ý đầu',
           desc: 'Top 3 nhà cung cấp được AI liệt kê',
-          value: scores.top3_rate,
+          value: scores.unbranded_top3_rate ?? scores.top3_rate,
         },
         {
           label: 'AI dẫn link về website bạn',
           desc: 'Domain thương hiệu xuất hiện trong nguồn trích dẫn',
-          value: scores.cited_rate,
+          value: scores.unbranded_cited_rate ?? scores.cited_rate,
         },
         {
           label: 'AI chọn đối thủ thay bạn',
           desc: 'AI gợi ý đối thủ nhưng không nhắc thương hiệu',
-          value: scores.replaced_rate,
+          value: scores.unbranded_replaced_rate ?? scores.replaced_rate,
           danger: true,
         },
       ]
@@ -427,10 +433,10 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                   {lowSamplePlatforms
                     .map(
                       (platform) =>
-                        `${SHORT_AI_NAME[platform.scope_key] ?? platform.label} ${platform.sample_count}/${expectedPerPlatform}`
+                        `${SHORT_AI_NAME[platform.scope_key] ?? platform.label} ${platform.sample_count}/${platform.expected_count ?? platform.sample_count}`
                     )
                     .join(', ')}{' '}
-                  có mẫu thấp.
+                  không đạt ngưỡng mẫu tối thiểu.
                 </>
               )}{' '}
               Kết quả chỉ mang tính định hướng.
@@ -479,18 +485,24 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                 <div>
                   Điểm phòng thủ (khách đã biết):{' '}
                   <strong>{brandDefenseScore?.toFixed(1) ?? '—'}</strong>{' '}
-                  <span className="text-slate-500">({scores?.branded_count ?? 0} câu)</span>
+                  <span className="text-slate-500">
+                    ({scores?.sample_ledger?.branded_question_count ?? 0} câu ·{' '}
+                    {scores?.branded_count ?? 0} lượt)
+                  </span>
                 </div>
                 <div>
-                  Tỷ lệ được nhắc: <strong>{scores?.mentioned_rate.toFixed(1) ?? '—'}%</strong>{' '}
+                  Được nhắc khi chưa biết:{' '}
+                  <strong>{scores?.unbranded_mentioned_rate?.toFixed(1) ?? '—'}%</strong>{' '}
                   <span className="text-slate-500">
-                    ({scores?.valid_responses_count ?? 0} câu hợp lệ)
+                    · đã biết {scores?.branded_mentioned_rate?.toFixed(1) ?? '—'}%
                   </span>
                 </div>
                 <div>
                   Khách chưa biết thương hiệu:{' '}
-                  <strong className="text-blue-700">{scores?.unbranded_count ?? 0} câu</strong>{' '}
-                  <span className="text-slate-500">dùng làm mẫu chính</span>
+                  <strong className="text-blue-700">{scores?.unbranded_count ?? 0} lượt</strong>{' '}
+                  <span className="text-slate-500">
+                    / {scores?.valid_responses_count ?? 0} lượt hợp lệ · mẫu chính
+                  </span>
                 </div>
               </div>
             </div>
@@ -535,8 +547,9 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
             <div className="space-y-2" data-pdf-keep>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {scores.by_platform.map((p) => {
-                  const lowSample =
-                    p.sample_count < Math.max(1, Math.round(expectedPerPlatform * 0.5));
+                  const unavailable = p.status === 'unavailable';
+                  const lowCoverage = p.status === 'low_coverage';
+                  const lowSample = unavailable || lowCoverage;
                   return (
                   <div key={p.scope_key} className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
                     <div className="flex items-start justify-between gap-2">
@@ -544,22 +557,22 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                         <div className="text-[12px] font-bold text-slate-900">
                           {SHORT_AI_NAME[p.scope_key] ?? p.label}
                         </div>
-                        <div className="text-[10px] text-slate-500">{p.sample_count} câu trả lời</div>
+                        <div className="text-[10px] text-slate-500">
+                          {p.sample_count}/{p.expected_count ?? p.sample_count} câu trả lời hợp lệ
+                        </div>
                         {lowSample && (
                           <div className="mt-0.5 text-[9px] font-semibold text-amber-700">
-                            Mẫu thấp — không xếp hạng
+                            {unavailable ? 'Thiếu mẫu — không xếp hạng' : 'Mẫu thấp — chỉ tham khảo'}
                           </div>
                         )}
                       </div>
                       <div className="text-right">
                         <div className="font-mono text-xl font-bold tabular-nums text-slate-900">
-                          {lowSample ? 'N/A' : p.score.toFixed(1)}
+                          {unavailable ? 'N/A' : p.score.toFixed(1)}
                         </div>
-                        {!lowSample && (
-                          <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-500">
-                            /100
-                          </div>
-                        )}
+                        <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-500">
+                          {unavailable ? `${(p.coverage_pct ?? 0).toFixed(0)}% mẫu` : '/100'}
+                        </div>
                       </div>
                     </div>
                     <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
@@ -653,6 +666,10 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               (điểm phòng thủ):{' '}
               <strong className="text-slate-900">{brandDefenseScore?.toFixed(1) ?? '—'}</strong>
             </p>
+            <p className="text-[10px] leading-relaxed text-slate-500">
+              Phễu dưới đây chỉ tính {scores.unbranded_count} câu trả lời thuộc câu hỏi không chứa
+              tên thương hiệu. Tỷ lệ toàn bộ mẫu không dùng làm headline.
+            </p>
 
             <div className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
               {funnelRows.map((item) => (
@@ -743,7 +760,12 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                 {categoryInsights.map((item) => (
                   <tr key={item.category} className="align-top">
                     <td className="px-2.5 py-2 font-semibold text-slate-900">{item.label}</td>
-                    <td className="px-2 py-2 text-right font-mono">{item.sample}</td>
+                    <td className="px-2 py-2 text-right font-mono">
+                      {item.sample}
+                      <div className="text-[9px] font-normal text-slate-500">
+                        {item.questionCount} câu hỏi
+                      </div>
+                    </td>
                     <td className="px-2 py-2 text-right font-mono font-semibold">
                       {item.score !== null ? item.score.toFixed(1) : '—'}
                     </td>
@@ -875,7 +897,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                   <th className="px-2 py-1.5 text-right font-semibold">Được gợi ý</th>
                   <th className="px-2 py-1.5 text-right font-semibold">Khi không được chọn</th>
                   <th className="px-2 py-1.5 text-right font-semibold">Vị trí TB</th>
-                  <th className="px-2.5 py-1.5 text-right font-semibold">Tỷ lệ xuất hiện</th>
+                  <th className="px-2.5 py-1.5 text-right font-semibold">Tỷ lệ nhắc / thị phần</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -897,16 +919,9 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                       {comp.avg_position !== null ? `#${comp.avg_position.toFixed(1)}` : '—'}
                     </td>
                     <td className="px-2.5 py-1.5 text-right">
-                      <div className="font-mono">{comp.share_of_mentions.toFixed(1)}%</div>
-                      <div className="ml-auto mt-1 h-1 w-16 overflow-hidden rounded-full bg-slate-200">
-                        <div
-                          className={`h-full rounded-full ${
-                            comp.is_self ? 'bg-slate-800' : 'bg-slate-400'
-                          }`}
-                          style={{
-                            width: `${Math.min(100, Math.max(0, comp.share_of_mentions))}%`,
-                          }}
-                        />
+                      <div className="font-mono">{(comp.mention_coverage ?? 0).toFixed(1)}%</div>
+                      <div className="ml-auto mt-0.5 font-mono text-[9px] text-slate-500">
+                        thị phần {comp.share_of_mentions.toFixed(1)}%
                       </div>
                     </td>
                   </tr>
@@ -914,8 +929,10 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
               </tbody>
             </table>
             <p className="text-[9px] leading-relaxed text-slate-500">
-              “Khi không được chọn” = đối thủ xuất hiện khi {config.brand_name} không được gợi ý
-              hoặc không vào Top 3; khác “AI chọn đối thủ thay bạn” (không nhắc tới bạn).
+              “Tỷ lệ nhắc” = số câu trả lời có nhắc thương hiệu / tổng câu trả lời hợp lệ.
+              “Thị phần nhắc” = lượt nhắc của thương hiệu / tổng lượt nhắc của tất cả thương hiệu;
+              đây không phải tỷ lệ được nhắc. “Khi không được chọn” = đối thủ xuất hiện khi{' '}
+              {config.brand_name} không được gợi ý hoặc không vào Top 3.
             </p>
             </div>
 
@@ -1025,40 +1042,121 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
 
         {/* Section 6: Methodology */}
         {depth.showMethodology && (
-        <section
-          className="space-y-1.5 border-t border-slate-200 pt-4 text-[11px] text-slate-600 print-avoid-break"
-          data-pdf-keep
-        >
-          <h2 className="font-display text-sm font-bold text-slate-900">
-            {methodologyNumber}. Phương pháp & Giới hạn đo lường
+        <section className="space-y-1.5 border-t border-slate-200 pt-4 text-[11px] text-slate-600">
+          <h2 className="font-display text-sm font-bold text-slate-900" data-pdf-keep>
+            {methodologyNumber}. Phương pháp, mẫu số & Giới hạn đo lường
           </h2>
           <p>
-            Bộ câu hỏi gồm {audit.questions.filter((q) => q.approved).length} câu đã duyệt qua 5
-            nhóm, lặp {config.repeat_count} lần trên {config.platforms.length} nền tảng AI
+            Bộ câu hỏi gồm {ledger?.question_count ?? audit.questions.filter((q) => q.approved).length}{' '}
+            câu thực chạy qua 5 nhóm, lặp {config.repeat_count} lần trên {config.platforms.length}{' '}
+            nền tảng AI
             {iabGrade.selectiveRetry
               ? `, riêng ${iabGrade.selectiveRetry.questions} câu trọng yếu lặp thêm ${iabGrade.selectiveRetry.runs} lần`
-              : ''}.
-            Tổng số lượt hợp lệ đưa vào mẫu số: {scores?.valid_responses_count ?? 0}; số lượt thiếu/lỗi đã
-            loại khỏi mẫu số: {scores?.missing_responses_count ?? 0}.
+              : ''}
+            . Trong đó {ledger?.unbranded_question_count ?? 0} câu chưa chứa tên thương hiệu và{' '}
+            {ledger?.branded_question_count ?? 0} câu có tên thương hiệu.
+          </p>
+
+          <table className="w-full border-collapse border border-slate-200 text-left text-[10px]">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
+                <th className="px-2 py-1.5 font-semibold">Sổ mẫu</th>
+                <th className="px-2 py-1.5 text-right font-semibold">Số lượt</th>
+                <th className="px-2 py-1.5 font-semibold">Cách tính</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {[
+                ['Lượt cơ sở dự kiến', ledger?.expected_responses ?? 0, 'Câu hỏi thực chạy × số lần lặp × số nền tảng'],
+                ['Đã thu thập', ledger?.collected_responses ?? 0, 'Có bản ghi thành công hoặc lỗi'],
+                ['Hợp lệ vào mẫu số', ledger?.valid_responses ?? validResponses, 'Thành công, đã phân tích, khớp câu hỏi'],
+                ['Bị loại khỏi mẫu số', ledger?.excluded_responses ?? missingResponses, 'Lỗi + chưa thu thập + không khớp câu hỏi'],
+                ['Lượt lặp xác minh', ledger?.retry_responses ?? 0, 'Chạy thêm, không cộng vào mẫu tính điểm'],
+                ['Câu phủ định bị loại', ledger?.negative_mention_count ?? 0, 'Vẫn nằm trong mẫu nhưng không tính là được nhắc'],
+              ].map(([label, value, note]) => (
+                <tr key={String(label)}>
+                  <td className="px-2 py-1.5 font-medium text-slate-900">{label}</td>
+                  <td className="px-2 py-1.5 text-right font-mono">{value}</td>
+                  <td className="px-2 py-1.5 text-slate-600">{note}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {ledger && ledger.exclusion_reasons.length > 0 && (
+            <p>
+              <strong>Lý do loại:</strong>{' '}
+              {ledger.exclusion_reasons
+                .map((reason) => `${reason.label} (${reason.count})`)
+                .join(' · ')}
+              .
+            </p>
+          )}
+
+          {ledger && ledger.platforms.length > 0 && (
+            <table className="w-full border-collapse border border-slate-200 text-left text-[10px]">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-700">
+                  <th className="px-2 py-1.5 font-semibold">Nền tảng</th>
+                  <th className="px-2 py-1.5 text-right font-semibold">Dự kiến</th>
+                  <th className="px-2 py-1.5 text-right font-semibold">Hợp lệ</th>
+                  <th className="px-2 py-1.5 text-right font-semibold">Phủ mẫu</th>
+                  <th className="px-2 py-1.5 font-semibold">Mô hình · tìm kiếm web</th>
+                  <th className="px-2 py-1.5 font-semibold">Lỗi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {ledger.platforms.map((platform) => (
+                  <tr key={platform.platform}>
+                    <td className="px-2 py-1.5 font-medium text-slate-900">
+                      {SHORT_AI_NAME[platform.platform] ?? platform.platform}
+                      {platform.status === 'unavailable' ? ' · N/A' : platform.status === 'low_coverage' ? ' · mẫu thấp' : ''}
+                    </td>
+                    <td className="px-2 py-1.5 text-right font-mono">{platform.expected_count}</td>
+                    <td className="px-2 py-1.5 text-right font-mono">{platform.valid_count}</td>
+                    <td className="px-2 py-1.5 text-right font-mono">{platform.coverage_pct.toFixed(0)}%</td>
+                    <td className="px-2 py-1.5 text-slate-600">
+                      {platform.models.join(', ') || '—'} · bật{' '}
+                      {platform.web_search_enabled_count}/{platform.collected_count} · dùng{' '}
+                      {platform.web_search_used_count}/{platform.collected_count}
+                      {platform.web_search_unknown_count > 0
+                        ? ` · không rõ ${platform.web_search_unknown_count}`
+                        : ''}
+                    </td>
+                    <td className="px-2 py-1.5 text-slate-600">
+                      {platform.failure_reasons.length > 0 ? platform.failure_reasons.join(', ') : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          <p>
+            <strong>Công thức điểm:</strong> {SCORING_RULES.answerScore} {SCORING_RULES.visibilityScore}{' '}
+            {SCORING_RULES.discoveryScore} {SCORING_RULES.brandDefenseScore} {SCORING_RULES.geoTotal}
           </p>
           <p>
-            <strong>Chuẩn đo:</strong> Báo cáo áp dụng khung đo mức hiển thị AI của IAB gồm 4 lớp:
-            Hiện diện → Nổi bật → Mô tả → Thuyết phục. Mức đo hiện tại:{' '}
-            <strong>{iabGrade.level === 'Directional' ? 'Định hướng' : 'Khám phá'}</strong>{' '}
+            <strong>Chỉ số:</strong> {SCORING_RULES.mentionedRate} {SCORING_RULES.recommendedRate}{' '}
+            {SCORING_RULES.shareOfMentions} {SCORING_RULES.confidenceInterval}
+          </p>
+          <p>
+            <strong>Chuẩn đo:</strong> khung IAB 4 lớp Hiện diện → Nổi bật → Mô tả → Thuyết phục. Mức
+            đo hiện tại: <strong>{iabGrade.level === 'Directional' ? 'Định hướng' : 'Khám phá'}</strong>{' '}
             ({iabGrade.uniqueQueries} câu hỏi · {iabGrade.repeats} lần lặp · {iabGrade.intents} nhóm nhu cầu ·{' '}
             {iabGrade.platforms} nền tảng).
           </p>
           <p>
-            <strong>Đã đo:</strong> tỷ lệ được nhắc tới, tỷ lệ trích dẫn website, thị phần nhắc, vị trí,
-            Top 3/5/10, sắc thái (tính từ thuộc tính AI nêu), tỷ lệ tín hiệu tiêu cực, mức độ gợi ý
-            (tính từ mức hiển thị). <strong>Chưa đo:</strong> tỷ lệ ảo giác, tỷ lệ sai thông tin, tỷ lệ
-            click sau trích dẫn — cần kiểm tra thủ công và dữ liệu analytics để đủ độ tin cậy.
+            <strong>Đã đo:</strong> tỷ lệ được nhắc, tỷ lệ trích dẫn website, thị phần nhắc, vị trí, Top
+            3/5/10, sắc thái và mức gợi ý. <strong>Chưa đo:</strong> tỷ lệ ảo giác, tỷ lệ sai thông tin,
+            tỷ lệ click sau trích dẫn — cần kiểm tra thủ công và dữ liệu analytics.
           </p>
           <p>
-            <strong>Lưu ý:</strong> Kết quả thu thập qua API kèm tìm kiếm web phản ánh sát độ hiện diện
-            tại thời điểm đo, có thể dao động nhẹ so với giao diện trò chuyện cá nhân hóa của người dùng.
-            Hệ thống ưu tiên dùng lại kết quả trong 24 giờ để tiết kiệm chi phí; nút Đo lại AI sẽ đo mới.
-            Điểm khám phá (khách chưa biết thương hiệu) là chỉ số chính; điểm phòng thủ và các chỉ số 4P là lớp đọc kèm.
+            <strong>Lưu ý:</strong> Kết quả thu thập qua API kèm tìm kiếm web phản ánh độ hiện diện tại
+            thời điểm đo, có thể dao động so với giao diện trò chuyện cá nhân hóa. Câu trả lời gốc, mô
+            hình, thời điểm và trạng thái tìm kiếm web được lưu cho từng lượt trong tab Bằng chứng và
+            file JSON. Điểm khám phá (khách chưa biết thương hiệu) là chỉ số chính; điểm phòng thủ là
+            lớp đọc kèm.
           </p>
         </section>
         )}
@@ -1111,7 +1209,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                   const { quote: rawSummaryQuote, topSuggested } = buildAppendixEvidenceSummary(
                     group.items,
                     config.brand_name,
-                    config.brand_aliases
+                    [...config.brand_aliases, ...(config.owned_products ?? [])]
                   );
                   const shortQuote = cleanShortQuote(
                     rawSummaryQuote,

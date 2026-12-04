@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   detectBrandInText,
   detectNegativeBrandAbsence,
+  detectNegativeBrandMention,
   validateQuestionBrandScope,
 } from './brandLeak';
 
@@ -79,5 +80,63 @@ test('negative absence is detected only for explicit absence statements', () => 
       'Twendee'
     ),
     false
+  );
+});
+
+test('does not turn "not in top 3" into absence when the brand is still ranked', () => {
+  assert.equal(
+    detectNegativeBrandAbsence(
+      'Twendee không nằm trong top 3 nhưng đứng vị trí thứ 4 trong danh sách.',
+      'Twendee'
+    ),
+    false
+  );
+  assert.equal(
+    detectNegativeBrandAbsence(
+      'Twendee không nằm trong danh sách gợi ý của AI.',
+      'Twendee'
+    ),
+    true
+  );
+});
+
+test('detects negative brand evaluation separately from absence', () => {
+  assert.equal(
+    detectNegativeBrandAbsence(
+      'Twendee là lựa chọn không đáng tin cậy cho dự án ERP.',
+      'Twendee'
+    ),
+    false
+  );
+  assert.equal(
+    detectNegativeBrandMention(
+      'Twendee là lựa chọn không đáng tin cậy cho dự án ERP.',
+      'Twendee'
+    ),
+    true
+  );
+  assert.equal(
+    detectNegativeBrandMention(
+      'Twendee là nhà cung cấp phần mềm tại Việt Nam.',
+      'Twendee'
+    ),
+    false
+  );
+});
+
+test('does not treat "no verified data" as absence from a recommendation list', () => {
+  assert.equal(
+    detectNegativeBrandAbsence(
+      'Twendee không có dữ liệu xác thực về kinh nghiệm ERP, nhưng vẫn được nhắc trong câu trả lời.',
+      'Twendee'
+    ),
+    false
+  );
+  assert.equal(
+    detectNegativeBrandAbsence(
+      'Twendee không có dữ liệu xác thực và không nằm trong danh sách gợi ý.',
+      'Twendee'
+    ),
+    true
   );
 });

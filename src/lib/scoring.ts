@@ -5,13 +5,86 @@ import type {
   AuditScores,
   CitationItem,
   CompetitorSummary,
+  PlatformCoverageStatus,
+  PlatformSampleLedger,
   PlatformTelemetry,
   QAAgreementMetrics,
   QuestionCategory,
+  SampleExclusionReason,
   ScopeScore,
   VisibilityLevel,
 } from '../types/audit';
 import { canonicalCompetitor, isLikelyCompetitor } from './competitors.ts';
+
+export const SCORING_RULES = {
+  version: 'geo-scoring-v2',
+  answerScore:
+    'Điểm một câu trả lời = điểm của mức hiển thị đạt được / điểm tối đa của câu hỏi × 100.',
+  visibilityScore:
+    'Điểm hiển thị = trung bình cộng điểm từng câu trả lời hợp lệ trong mẫu tính điểm.',
+  discoveryScore:
+    'Điểm khám phá = trung bình điểm các câu trả lời thuộc câu hỏi chưa chứa tên thương hiệu.',
+  brandDefenseScore:
+    'Điểm phòng thủ = trung bình điểm các câu trả lời thuộc câu hỏi có chứa tên thương hiệu.',
+  geoTotal: 'Điểm GEO cũ = 40% điểm kỹ thuật + 60% điểm hiển thị toàn bộ mẫu (chỉ giữ để tương thích).',
+  mentionedRate:
+    'Tỷ lệ được nhắc = số câu trả lời có nhắc trung tính/đánh giá/gợi ý / số câu trả lời hợp lệ. Câu phủ định hoặc nói thương hiệu vắng mặt không được tính.',
+  recommendedRate:
+    'Tỷ lệ được gợi ý = số câu trả lời có recommendation_strength ≥ 2 / số câu trả lời hợp lệ.',
+  shareOfMentions:
+    'Thị phần nhắc = lượt nhắc của thương hiệu / tổng lượt nhắc của tất cả thương hiệu trong cùng mẫu; khác với tỷ lệ được nhắc.',
+  confidenceInterval:
+    'Sai số 95% = 1,96 × độ lệch chuẩn / √n; ưu tiên tính trên trung bình từng lần chạy, nếu chỉ có 1 lần thì tính trên điểm từng câu trả lời.',
+} as const;
+
+const EXCLUSION_LABELS: Record<string, string> = {
+  missing_key: 'Thiếu API key',
+  auth: 'Lỗi xác thực API key',
+  credit: 'Hết credit / số dư tài khoản',
+  quota: 'Vượt quota / giới hạn tần suất',
+  timeout: 'Hết thời gian chờ',
+  empty: 'AI trả về phản hồi rỗng',
+  network: 'Lỗi mạng / kết nối',
+  other: 'Lỗi khác',
+  not_collected: 'Chưa thu thập (không có bản ghi)',
+  unknown_question: 'Không khớp câu hỏi đã duyệt',
+  missing_analysis: 'Thiếu kết quả phân tích',
+  brand_leak: 'Câu hỏi bị chặn do lộ thương hiệu',
+};
+
+function exclusionCode(response: AIResponseRecord): string {
+  if (response.status === 'missing_key') return 'missing_key';
+  const message = (response.error_message ?? '').toLowerCase();
+  if (/401|403|auth|api key|unauthorized|forbidden|invalid key/.test(message)) return 'auth';
+  if (/402|credit|balance|billing|payment|insufficient.*(credit|fund)/.test(message)) return 'credit';
+  if (/429|quota|resource_exhausted|rate limit|too many requests/.test(message)) return 'quota';
+  if (/timeout|timed out|etimedout|abort|deadline/.test(message)) return 'timeout';
+  if (/empty|rỗng|no content|không có nội dung/.test(message)) return 'empty';
+  if (/fetch|network|econn|socket|enotfound|dns|connection/.test(message)) return 'network';
+  return 'other';
+}
+
+function coverageStatus(
+  validCount: number,
+  expectedCount: number
+): PlatformCoverageStatus {
+  if (expectedCount <= 0) return 'unavailable';
+  const coverage = (validCount / expectedCount) * 100;
+  const minimumSample = Math.min(20, expectedCount);
+  if (coverage >= 80 && validCount >= minimumSample) return 'ok';
+  if (coverage >= 50) return 'low_coverage';
+  return 'unavailable';
+}
+
+export function isNegativeVisibilityAnalysis(analysis: {
+  brand_mentioned: boolean;
+  brand_mention_type?: string;
+  sentiment?: string;
+}): boolean {
+  if (analysis.brand_mention_type === 'negative_absence') return true;
+  if (analysis.brand_mention_type === 'negative_mention') return true;
+  return analysis.brand_mentioned && analysis.sentiment === 'negative';
+}
 
 export const VISIBILITY_LEVEL_POINTS: Record<VisibilityLevel, number> = {
   recommended: 100,
@@ -114,14 +187,21 @@ export function extractHostname(rawUrl: string): string {
   }
 }
 
-export function isDomainMatch(citationUrl: string, targetWebsiteUrl: string): boolean {
+export function isDomainMatch(
+  citationUrl: string,
+  targetWebsiteUrl: string,
+  extraDomains: string[] = []
+): boolean {
   const citationHost = extractHostname(citationUrl);
-  const targetHost = extractHostname(targetWebsiteUrl);
-  if (!citationHost || !targetHost) return false;
-  return (
-    citationHost === targetHost ||
-    citationHost.endsWith(`.${targetHost}`) ||
-    targetHost.endsWith(`.${citationHost}`)
+  if (!citationHost) return false;
+  const targets = [targetWebsiteUrl, ...extraDomains]
+    .map((value) => extractHostname(value))
+    .filter(Boolean);
+  return targets.some(
+    (targetHost) =>
+      citationHost === targetHost ||
+      citationHost.endsWith(`.${targetHost}`) ||
+      targetHost.endsWith(`.${citationHost}`)
   );
 }
 
@@ -149,14 +229,15 @@ export function detectBrandMention(
 
 export function enrichCitationsWithBrandDomain(
   citations: Array<Pick<CitationItem, 'url' | 'title'> & Partial<CitationItem>>,
-  websiteUrl: string
+  websiteUrl: string,
+  extraDomains: string[] = []
 ): CitationItem[] {
   return citations.map((c) => ({
     ...c,
     url: c.url,
     title: c.title || extractHostname(c.url) || c.url,
     domain: extractHostname(c.url),
-    is_brand_domain: isDomainMatch(c.url, websiteUrl),
+    is_brand_domain: isDomainMatch(c.url, websiteUrl, extraDomains),
   }));
 }
 
@@ -215,7 +296,11 @@ export function computeAuditScores(params: {
   allResponses?: AIResponseRecord[];
   brandName: string;
   brandAliases?: string[];
+  ownedProducts?: string[];
   competitors?: string[];
+  expectedResponses?: number;
+  platforms?: AIPlatform[];
+  repeatCount?: number;
 }): AuditScores {
   const {
     technicalScore,
@@ -224,16 +309,24 @@ export function computeAuditScores(params: {
     allResponses = responses,
     brandName,
     brandAliases = [],
+    ownedProducts = [],
     competitors: knownCompetitors = [],
+    expectedResponses,
+    platforms: requestedPlatforms,
+    repeatCount = 1,
   } = params;
   const telemetryResponses = allResponses;
   const questionMap = new Map(questions.map((q) => [q.id, q]));
   const normalizedSelfBrand = normalizeProviderName(brandName);
+  const selfNames = [...brandAliases, ...ownedProducts];
 
-  const validResponses = responses.filter(
-    (r) => r.status === 'success' && r.analysis !== undefined
+  const platforms = Array.from(
+    new Set([
+      ...(requestedPlatforms ?? []),
+      ...responses.map((response) => response.platform),
+      ...allResponses.map((response) => response.platform),
+    ])
   );
-  const missingResponsesCount = responses.filter((r) => r.status !== 'success').length;
 
   const getEffectiveAnalysis = (r: AIResponseRecord) => {
     const a = r.analysis!;
@@ -245,8 +338,30 @@ export function computeAuditScores(params: {
         is_top3: r.analysis.human_label.is_top3,
       };
     }
-    return a;
+    if (!isNegativeVisibilityAnalysis(a)) return a;
+    return {
+      ...a,
+      brand_mention_type: (a.brand_mention_type === 'negative_absence'
+        ? 'negative_absence'
+        : 'negative_mention') as typeof a.brand_mention_type,
+      brand_mentioned: false,
+      visibility_level: a.brand_url_cited ? ('source_only' as VisibilityLevel) : ('absent' as VisibilityLevel),
+      recommendation_strength: 0,
+      brand_position: null,
+      is_top3: false,
+      is_top5: false,
+      is_top10: false,
+    };
   };
+
+  const successResponses = responses.filter(
+    (r) => r.status === 'success' && r.analysis !== undefined
+  );
+  const missingAnalysisResponses = responses.filter(
+    (r) => r.status === 'success' && r.analysis === undefined
+  );
+  const unmatchedResponses = successResponses.filter((r) => !questionMap.has(r.question_id));
+  const validResponses = successResponses.filter((r) => questionMap.has(r.question_id));
 
   const scoredEntries = validResponses.map((r) => {
     const q = questionMap.get(r.question_id);
@@ -260,6 +375,20 @@ export function computeAuditScores(params: {
       answerScore,
     };
   });
+
+  const expectedCount = Math.max(expectedResponses ?? responses.length, responses.length);
+  const notCollectedResponses = Math.max(0, expectedCount - responses.length);
+  const failedResponses = responses.filter((response) => response.status !== 'success');
+  const excludedResponses = Math.max(0, expectedCount - scoredEntries.length);
+  const negativeMentionCount = scoredEntries.filter((entry) =>
+    isNegativeVisibilityAnalysis(entry.effective)
+  ).length;
+  const baseQuestionIds = new Set(responses.map((response) => response.question_id));
+  const baseQuestions = [...baseQuestionIds]
+    .map((id) => questionMap.get(id))
+    .filter((question): question is AuditQuestion => Boolean(question));
+  const brandedQuestionCount = baseQuestions.filter((question) => question.has_brand_name).length;
+  const unbrandedQuestionCount = baseQuestions.filter((question) => !question.has_brand_name).length;
 
   const recommendationStrengthOf = (entry: (typeof scoredEntries)[number]): number => {
     if (typeof entry.effective.recommendation_strength === 'number') {
@@ -348,7 +477,7 @@ export function computeAuditScores(params: {
       (e) =>
         !e.effective.brand_mentioned &&
         e.effective.providers_listed.some(
-          (p) => !isSelfProviderName(p.name, brandName, brandAliases)
+          (p) => !isSelfProviderName(p.name, brandName, selfNames)
         )
     ).length
   );
@@ -370,7 +499,7 @@ export function computeAuditScores(params: {
           (e) =>
             !e.effective.brand_mentioned &&
             e.effective.providers_listed.some(
-              (p) => !isSelfProviderName(p.name, brandName, brandAliases)
+              (p) => !isSelfProviderName(p.name, brandName, selfNames)
             )
         ).length
       ),
@@ -380,20 +509,90 @@ export function computeAuditScores(params: {
   const brandedRates = computeScopeRates(brandedEntries);
   const unbrandedRates = computeScopeRates(unbrandedEntries);
 
+  // Sample ledger: every base attempt is either valid or explicitly excluded.
+  const platformExpected = new Map<AIPlatform, number>();
+  const platformCount = Math.max(1, platforms.length);
+  const evenExpected = Math.floor(expectedCount / platformCount);
+  const remainder = expectedCount - evenExpected * platformCount;
+  platforms.forEach((platform, index) => {
+    platformExpected.set(platform, evenExpected + (index < remainder ? 1 : 0));
+  });
+
+  const exclusionMap = new Map<string, SampleExclusionReason>();
+  const addExclusion = (code: string, platform: AIPlatform, count = 1) => {
+    if (count <= 0) return;
+    const existing = exclusionMap.get(code) ?? {
+      code,
+      label: EXCLUSION_LABELS[code] ?? EXCLUSION_LABELS.other,
+      count: 0,
+      platforms: {},
+    };
+    existing.count += count;
+    existing.platforms[platform] = (existing.platforms[platform] ?? 0) + count;
+    exclusionMap.set(code, existing);
+  };
+  for (const response of failedResponses) {
+    addExclusion(exclusionCode(response), response.platform);
+  }
+  for (const response of missingAnalysisResponses) {
+    addExclusion('missing_analysis', response.platform);
+  }
+  for (const response of unmatchedResponses) {
+    addExclusion('unknown_question', response.platform);
+  }
+  for (const platform of platforms) {
+    const platformCollected = responses.filter((response) => response.platform === platform).length;
+    const platformExpectedCount = platformExpected.get(platform) ?? 0;
+    addExclusion(
+      'not_collected',
+      platform,
+      Math.max(0, platformExpectedCount - platformCollected)
+    );
+  }
+
   // By platform
-  const platforms: AIPlatform[] = ['gemini', 'chatgpt', 'claude', 'deepseek'];
   const byPlatform: ScopeScore[] = platforms
     .map((p): ScopeScore | null => {
       const items = scoredEntries.filter((e) => e.response.platform === p);
-      if (items.length === 0) return null;
+      const collected = responses.filter((response) => response.platform === p);
+      const expectedForPlatform = platformExpected.get(p) ?? 0;
+      if (items.length === 0 && collected.length === 0 && expectedForPlatform === 0) return null;
       const vals = items.map((i) => i.answerScore);
-      const mean = Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10;
+      const mean =
+        vals.length > 0
+          ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10
+          : 0;
+      const failed = collected.filter((response) => response.status !== 'success');
+      const failureReasons = Array.from(
+        new Set(
+          failed.map((response) => EXCLUSION_LABELS[exclusionCode(response)] ?? EXCLUSION_LABELS.other)
+        )
+      );
+      const coveragePct =
+        expectedForPlatform > 0
+          ? Math.round((items.length / expectedForPlatform) * 1000) / 10
+          : 0;
       return {
         scope_key: p,
         label: PLATFORM_LABELS[p],
         score: mean,
         sample_count: items.length,
         ci_margin: calculateMarginOfError(vals),
+        question_count: new Set(items.map((item) => item.question!.id)).size,
+        expected_count: expectedForPlatform,
+        collected_count: collected.length,
+        failed_count: failed.length,
+        coverage_pct: coveragePct,
+        status: coverageStatus(items.length, expectedForPlatform),
+        failure_reasons: failureReasons,
+        models: Array.from(new Set(collected.map((response) => response.model).filter(Boolean))),
+        web_search_enabled_count: collected.filter((response) => response.web_search_enabled === true)
+          .length,
+        web_search_used_count: collected.filter((response) => response.web_search_used === true)
+          .length,
+        web_search_unknown_count: collected.filter(
+          (response) => typeof response.web_search_enabled !== 'boolean'
+        ).length,
         ...computeScopeRates(items),
       };
     })
@@ -419,10 +618,43 @@ export function computeAuditScores(params: {
         score: mean,
         sample_count: items.length,
         ci_margin: calculateMarginOfError(vals),
+        question_count: new Set(items.map((item) => item.question!.id)).size,
         ...computeScopeRates(items),
       };
     })
     .filter((x): x is ScopeScore => x !== null);
+
+  const platformLedger: PlatformSampleLedger[] = byPlatform.map((platform) => ({
+    platform: platform.scope_key as AIPlatform,
+    expected_count: platform.expected_count ?? 0,
+    collected_count: platform.collected_count ?? 0,
+    valid_count: platform.sample_count,
+    failed_count: platform.failed_count ?? 0,
+    coverage_pct: platform.coverage_pct ?? 0,
+    status: platform.status ?? 'unavailable',
+    failure_reasons: platform.failure_reasons ?? [],
+    models: platform.models ?? [],
+    web_search_enabled_count: platform.web_search_enabled_count ?? 0,
+    web_search_used_count: platform.web_search_used_count ?? 0,
+    web_search_unknown_count: platform.web_search_unknown_count ?? 0,
+  }));
+
+  const sampleLedger = {
+    expected_responses: expectedCount,
+    collected_responses: responses.length,
+    valid_responses: scoredEntries.length,
+    excluded_responses: excludedResponses,
+    failed_responses: failedResponses.length,
+    not_collected_responses: notCollectedResponses,
+    unmatched_responses: unmatchedResponses.length,
+    retry_responses: allResponses.filter((response) => response.run_index > repeatCount).length,
+    negative_mention_count: negativeMentionCount,
+    question_count: baseQuestions.length,
+    branded_question_count: brandedQuestionCount,
+    unbranded_question_count: unbrandedQuestionCount,
+    platforms: platformLedger,
+    exclusion_reasons: Array.from(exclusionMap.values()).sort((a, b) => b.count - a.count),
+  };
 
   // Competitor + self brand comparison aggregation
   const compMap = new Map<
@@ -454,7 +686,8 @@ export function computeAuditScores(params: {
     const responseRecommendationKeys = new Set<string>();
     const brandPreferred = recommendationStrengthOf(e) >= 2 || e.effective.is_top3;
     for (const prov of e.effective.providers_listed) {
-      if (isSelfProviderName(prov.name, brandName, brandAliases)) {
+      if (isSelfProviderName(prov.name, brandName, selfNames)) {
+        if (!e.effective.brand_mentioned) continue;
         if (!matchedSelfInProviders) {
           matchedSelfInProviders = true;
           if (typeof prov.position === 'number' && prov.position > 0) {
@@ -466,7 +699,7 @@ export function computeAuditScores(params: {
         continue;
       }
 
-      if (!isLikelyCompetitor(prov.name, brandName, brandAliases, knownCompetitors)) {
+      if (!isLikelyCompetitor(prov.name, brandName, selfNames, knownCompetitors)) {
         continue;
       }
       const canonical = canonicalCompetitor(prov.name, knownCompetitors);
@@ -608,16 +841,17 @@ export function computeAuditScores(params: {
 
   // Platform Telemetry (Q1, Q4)
   const telemetry: PlatformTelemetry[] = platforms
-    .map((p) => {
+    .map((p): PlatformTelemetry | null => {
       const pResps = telemetryResponses.filter((r) => r.platform === p);
       if (pResps.length === 0) return null;
       const succ = pResps.filter((r) => r.status === 'success');
+      const failed = pResps.filter((r) => r.status !== 'success');
       const withCitations = succ.filter((r) => r.citations.length > 0);
       return {
         platform: p,
         total_calls: pResps.length,
         success_calls: succ.length,
-        failed_calls: pResps.length - succ.length,
+        failed_calls: failed.length,
         citation_rate:
           succ.length > 0 ? Math.round((withCitations.length / succ.length) * 1000) / 10 : 0,
         tokens_in: succ.reduce((s, r) => s + r.tokens_in, 0),
@@ -626,6 +860,19 @@ export function computeAuditScores(params: {
           succ.length > 0
             ? Math.round(succ.reduce((s, r) => s + r.latency_ms, 0) / succ.length)
             : 0,
+        web_search_enabled_calls: pResps.filter((r) => r.web_search_enabled === true).length,
+        web_search_used_calls: pResps.filter((r) => r.web_search_used === true).length,
+        web_search_unknown_calls: pResps.filter(
+          (r) => typeof r.web_search_enabled !== 'boolean'
+        ).length,
+        failure_reasons: Array.from(
+          new Set(
+            failed.map(
+              (response) => EXCLUSION_LABELS[exclusionCode(response)] ?? EXCLUSION_LABELS.other
+            )
+          )
+        ),
+        models: Array.from(new Set(pResps.map((response) => response.model).filter(Boolean))),
       };
     })
     .filter((x): x is PlatformTelemetry => x !== null);
@@ -690,6 +937,16 @@ export function computeAuditScores(params: {
     unbranded_mentioned_rate: unbrandedRates.mentioned_rate,
     branded_recommended_rate: brandedRates.recommended_rate,
     unbranded_recommended_rate: unbrandedRates.recommended_rate,
+    unbranded_top3_rate: unbrandedRates.top3_rate,
+    unbranded_top5_rate: unbrandedRates.top5_rate,
+    unbranded_top10_rate: unbrandedRates.top10_rate,
+    unbranded_cited_rate: unbrandedRates.cited_rate,
+    unbranded_replaced_rate: unbrandedRates.replaced_rate,
+    branded_top3_rate: brandedRates.top3_rate,
+    branded_top5_rate: brandedRates.top5_rate,
+    branded_top10_rate: brandedRates.top10_rate,
+    branded_cited_rate: brandedRates.cited_rate,
+    branded_replaced_rate: brandedRates.replaced_rate,
     mentioned_rate: mentionedRate,
     recommended_rate: recommendedRate,
     top3_rate: top3Rate,
@@ -698,7 +955,11 @@ export function computeAuditScores(params: {
     cited_rate: citedRate,
     replaced_rate: replacedRate,
     valid_responses_count: validResponses.length,
-    missing_responses_count: missingResponsesCount,
+    missing_responses_count: excludedResponses,
+    scored_question_count: new Set(scoredEntries.map((entry) => entry.question!.id)).size,
+    negative_mention_count: negativeMentionCount,
+    formula_version: SCORING_RULES.version,
+    sample_ledger: sampleLedger,
     by_platform: byPlatform,
     by_category: byCategory,
     competitors,

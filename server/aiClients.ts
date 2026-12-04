@@ -6,6 +6,8 @@ import {
 } from '../src/lib/scoring.ts';
 import {
   detectNegativeBrandAbsence,
+  detectNegativeBrandMention,
+  isBrandedQuestionCategory,
   validateQuestionBrandScope,
 } from '../src/lib/brandLeak.ts';
 import { getBusinessTypeGuidance, normalizeBusinessType } from '../src/lib/businessType.ts';
@@ -35,6 +37,7 @@ import {
   type AnthropicContentBlock,
   buildCollectionQueryPrompt,
   buildQuestionsCacheKey,
+  COLLECTION_PROMPT_VERSION,
   type CollectionEntityContext,
   buildDeterministicFallbackAnalysis,
   buildDeterministicFallbackBlueprint,
@@ -583,6 +586,8 @@ export async function detectSiteIdentityWithLLM(params: {
 Hãy đọc URL và ngữ cảnh website bên dưới, rồi xác định:
 - brand_name: tên thương hiệu chính, ngắn gọn, đúng như website dùng (ưu tiên title/og:site_name/logo text).
 - brand_aliases: 2-6 cách gọi khác mà AI có thể dùng (viết tắt, tên không dấu, tên cũ, tên tiếng Anh/Việt). Không gồm tên đối thủ.
+- brand_domains: các tên miền khác do chính thương hiệu sở hữu (ví dụ tên miền cũ hoặc tên miền sản phẩm), chỉ lấy khi thấy rõ trong ngữ cảnh.
+- owned_products: tên các sản phẩm con/thương hiệu con thuộc cùng doanh nghiệp (ví dụ nền tảng do họ phát triển), không gồm đối thủ.
 - market: thị trường/ngôn ngữ phục vụ chính, ví dụ "Việt Nam – Tiếng Việt", "Global – English".
 - industry: ngành/dịch vụ cốt lõi, tối đa 120 ký tự.
 - business_type: một trong local_service, healthcare, hospitality, b2b_software, saas, ecommerce, professional_service, other.
@@ -600,6 +605,8 @@ Chỉ trả về JSON đúng schema, không giải thích thêm.`;
   type RawIdentity = {
     brand_name?: string;
     brand_aliases?: unknown;
+    brand_domains?: unknown;
+    owned_products?: unknown;
     market?: string;
     industry?: string;
     business_type?: string;
@@ -626,6 +633,8 @@ Chỉ trả về JSON đúng schema, không giải thích thêm.`;
                   properties: {
                     brand_name: { type: Type.STRING },
                     brand_aliases: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    brand_domains: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    owned_products: { type: Type.ARRAY, items: { type: Type.STRING } },
                     market: { type: Type.STRING },
                     industry: { type: Type.STRING },
                     business_type: { type: Type.STRING },
@@ -648,7 +657,7 @@ Chỉ trả về JSON đúng schema, không giải thích thêm.`;
 
   if (!parsed?.brand_name) {
     const fallbackText = await callFallbackJsonProvider(
-      `${prompt}\n\nĐịnh dạng JSON bắt buộc: {"brand_name":"...","brand_aliases":["..."],"market":"...","industry":"...","language":"vi","confidence":0.8}`
+      `${prompt}\n\nĐịnh dạng JSON bắt buộc: {"brand_name":"...","brand_aliases":["..."],"brand_domains":["..."],"owned_products":["..."],"market":"...","industry":"...","language":"vi","confidence":0.8}`
     );
     if (fallbackText) {
       try {
@@ -662,15 +671,25 @@ Chỉ trả về JSON đúng schema, không giải thích thêm.`;
   const brandName = parsed?.brand_name?.trim();
   if (!brandName) return null;
 
-  const aliases = Array.isArray(parsed?.brand_aliases)
-    ? parsed.brand_aliases
-        .map((alias) => String(alias).trim())
-        .filter((alias) => alias.length >= 2 && alias.toLowerCase() !== brandName.toLowerCase())
-    : [];
+  const readStringList = (value: unknown, max: number): string[] =>
+    Array.isArray(value)
+      ? Array.from(
+          new Set(
+            value
+              .map((item) => String(item).trim())
+              .filter((item) => item.length >= 2)
+          )
+        ).slice(0, max)
+      : [];
+  const aliases = readStringList(parsed?.brand_aliases, 8).filter(
+    (alias) => alias.toLowerCase() !== brandName.toLowerCase()
+  );
 
   return {
     brand_name: brandName,
-    brand_aliases: Array.from(new Set(aliases)).slice(0, 8),
+    brand_aliases: aliases,
+    brand_domains: readStringList(parsed?.brand_domains, 8),
+    owned_products: readStringList(parsed?.owned_products, 12),
     market: parsed?.market?.trim() || '',
     industry: parsed?.industry?.trim() || '',
     business_type: parsed?.business_type
@@ -707,6 +726,8 @@ export async function generateQuestionsWithLLM(
           websiteUrl: config.website_url,
           brandName: config.brand_name,
           brandAliases: config.brand_aliases,
+          brandDomains: config.brand_domains,
+          ownedProducts: config.owned_products,
           market: config.market,
           industry: config.industry,
           competitors: config.competitors,
@@ -757,7 +778,8 @@ Hãy tạo đúng ${total} câu hỏi thực tế mà khách hàng tiềm năng 
 Thông tin doanh nghiệp:
 - Thương hiệu: ${config.brand_name}
 - Tên gọi khác: ${config.brand_aliases.join(', ') || 'Không có'}
-- Website: ${config.website_url}
+- Tên miền sở hữu: ${[config.website_url, ...(config.brand_domains ?? [])].join(', ')}
+- Sản phẩm con: ${(config.owned_products ?? []).join(', ') || 'Không có'}
 - Ngành / Dịch vụ: ${config.industry || 'Chưa cung cấp'}
 - Đối thủ đã biết: ${config.competitors.join(', ') || 'Chưa cung cấp'}
 ${
@@ -899,6 +921,8 @@ Yêu cầu bắt buộc: trả về đúng ${total} phần tử, không thừa k
       brandName: config.brand_name,
       brandAliases: config.brand_aliases,
       websiteUrl: config.website_url,
+      brandDomains: config.brand_domains,
+      ownedProducts: config.owned_products,
     });
     return {
       id: `q-${Date.now()}-${idx + 1}`,
@@ -911,9 +935,10 @@ Yêu cầu bắt buộc: trả về đúng ${total} phần tử, không thừa k
       has_brand_name: brandScope.hasBrandName,
       validation_flags: brandScope.flags.length > 0 ? brandScope.flags : undefined,
       max_level: maxLevel,
-      // A leaked brand in an unbranded question must never silently run.
-      // The user has to edit the question or regenerate the set first.
-      approved: !brandScope.flags.includes('brand_leak'),
+      // A leaked brand in an unbranded question, or a branded question that
+      // lost the brand, must never silently run. The user has to edit the
+      // question or regenerate the set first.
+      approved: brandScope.flags.length === 0,
     };
   });
   if (questionsCacheKey && questions.length > 0) {
@@ -1095,7 +1120,26 @@ export async function collectSingleAIResponse(params: {
   const effectiveSearchBudget = Math.max(1, Math.min(2, Math.floor(searchBudget)));
   const startedAt = Date.now();
   const baseId = `resp-${question.id}-${platform}-${runIndex}-${Date.now()}`;
-  const collectionPrompt = buildCollectionQueryPrompt(question, market, entity);
+  const brandScope = {
+    brandName: entity?.brandName ?? '',
+    brandAliases: entity?.brandAliases,
+    websiteUrl: entity?.websiteUrl ?? websiteUrl,
+    brandDomains: entity?.brandDomains,
+    ownedProducts: entity?.ownedProducts,
+  };
+  // Defense in depth: the prompt builder itself refuses to send an unbranded
+  // question that still contains a brand term.
+  const collectionPrompt = buildCollectionQueryPrompt(
+    question,
+    market,
+    isBrandedQuestionCategory(question.category) ? entity : undefined,
+    brandScope
+  );
+  const collectionMeta = {
+    prompt_version: COLLECTION_PROMPT_VERSION,
+    language: entity?.language,
+    market,
+  };
 
   // Server-side 24h response cache keyed by platform + unbiased query + websiteUrl + runIndex.
   // The audit mode is part of the key: identical questions asked in different
@@ -1113,7 +1157,7 @@ export async function collectSingleAIResponse(params: {
       ? process.env.OPENROUTER_SEARCH_MODEL || process.env.DEEPSEEK_MODEL || DEEPSEEK_SEARCH_MODEL
       : process.env.DEEPSEEK_MODEL || DEEPSEEK_SEARCH_MODEL;
   const responseCacheKey = aiCache.hashKey({
-    v: 6,
+    v: 7,
     auditLevel: auditLevel.trim().toLowerCase(),
     orgId,
     platform,
@@ -1127,17 +1171,29 @@ export async function collectSingleAIResponse(params: {
   if (cachedRecord) {
     const needsVerify = cachedRecord.citations.some((c) => typeof c.is_alive !== 'boolean');
     const citations = needsVerify
-      ? await resolveAndVerifyCitations(cachedRecord.citations, websiteUrl)
-      : enrichCitationsWithBrandDomain(cachedRecord.citations, websiteUrl);
+      ? await resolveAndVerifyCitations(cachedRecord.citations, websiteUrl, {
+          brandDomains: brandScope.brandDomains,
+        })
+      : enrichCitationsWithBrandDomain(
+          cachedRecord.citations,
+          websiteUrl,
+          brandScope.brandDomains
+        );
     return {
       ...cachedRecord,
       id: baseId,
       question_id: question.id,
-      timestamp: new Date().toISOString(),
+      timestamp: cachedRecord.timestamp,
       citations,
       tokens_in: 0,
       tokens_out: 0,
       latency_ms: 5,
+      ...collectionMeta,
+      served_from_cache: true,
+      web_search_enabled:
+        typeof cachedRecord.web_search_enabled === 'boolean'
+          ? cachedRecord.web_search_enabled
+          : true,
     };
   }
 
@@ -1216,10 +1272,16 @@ export async function collectSingleAIResponse(params: {
         run_index: runIndex,
         timestamp: new Date().toISOString(),
         raw_response: rawText,
-        citations: await resolveAndVerifyCitations(rawCitations, websiteUrl),
+        citations: await resolveAndVerifyCitations(rawCitations, websiteUrl, {
+          brandDomains: brandScope.brandDomains,
+        }),
         tokens_in: usage?.promptTokenCount ?? 0,
         tokens_out: usage?.candidatesTokenCount ?? 0,
         cache_read_tokens: usage?.cachedContentTokenCount ?? 0,
+        ...collectionMeta,
+        web_search_enabled: true,
+        web_search_used: chunks.length > 0,
+        web_search_count: chunks.length > 0 ? 1 : 0,
         latency_ms: latencyMs,
         status: rawText ? 'success' : 'error',
         error_message: rawText ? undefined : 'Gemini trả về phản hồi rỗng.',
@@ -1348,7 +1410,9 @@ export async function collectSingleAIResponse(params: {
       }>;
       const textParts: string[] = [];
       const rawCitations: Array<{ url: string; title: string }> = [];
+      let webSearchCalls = 0;
       for (const item of outputItems) {
+        if (item.type === 'web_search_call') webSearchCalls += 1;
         if (item.type === 'message' && Array.isArray(item.content)) {
           for (const part of item.content) {
             if (part.text) textParts.push(part.text);
@@ -1380,10 +1444,16 @@ export async function collectSingleAIResponse(params: {
         run_index: runIndex,
         timestamp: new Date().toISOString(),
         raw_response: textParts.join('\n').trim() || outputText,
-        citations: await resolveAndVerifyCitations(rawCitations, websiteUrl),
+        citations: await resolveAndVerifyCitations(rawCitations, websiteUrl, {
+          brandDomains: brandScope.brandDomains,
+        }),
         tokens_in: usage?.input_tokens ?? 0,
         tokens_out: usage?.output_tokens ?? 0,
         cache_read_tokens: usage?.input_tokens_details?.cached_tokens ?? 0,
+        ...collectionMeta,
+        web_search_enabled: true,
+        web_search_used: webSearchCalls > 0 || rawCitations.length > 0,
+        web_search_count: webSearchCalls,
         latency_ms: Date.now() - startedAt,
         status: 'success',
       };
@@ -1477,11 +1547,17 @@ export async function collectSingleAIResponse(params: {
             run_index: runIndex,
             timestamp: new Date().toISOString(),
             raw_response: rawText,
-            citations: await resolveAndVerifyCitations(rawCitations, websiteUrl),
+            citations: await resolveAndVerifyCitations(rawCitations, websiteUrl, {
+              brandDomains: brandScope.brandDomains,
+            }),
             tokens_in: res.usage?.prompt_tokens ?? 0,
             tokens_out: res.usage?.completion_tokens ?? 0,
             cache_read_tokens: res.usage?.prompt_tokens_details?.cached_tokens ?? 0,
             provider_cost_usd: res.usage?.cost,
+            ...collectionMeta,
+            web_search_enabled: /:online\b/i.test(openRouterModel),
+            web_search_used: /:online\b/i.test(openRouterModel) && rawCitations.length > 0,
+            web_search_count: rawCitations.length > 0 ? 1 : 0,
             latency_ms: Date.now() - startedAt,
             status: 'success',
           };
@@ -1586,7 +1662,9 @@ export async function collectSingleAIResponse(params: {
             run_index: runIndex,
             timestamp: new Date().toISOString(),
             raw_response: rawText,
-            citations: await resolveAndVerifyCitations(rawCitations, websiteUrl),
+            citations: await resolveAndVerifyCitations(rawCitations, websiteUrl, {
+              brandDomains: brandScope.brandDomains,
+            }),
             tokens_in: msgResp.usage?.input_tokens ?? 0,
             tokens_out: msgResp.usage?.output_tokens ?? 0,
             cache_read_tokens:
@@ -1595,6 +1673,10 @@ export async function collectSingleAIResponse(params: {
             cache_write_tokens:
               (msgResp.usage as { cache_creation_input_tokens?: number } | undefined)
                 ?.cache_creation_input_tokens ?? 0,
+            ...collectionMeta,
+            web_search_enabled: true,
+            web_search_used: rawCitations.length > 0,
+            web_search_count: rawCitations.length > 0 ? 1 : 0,
             latency_ms: Date.now() - startedAt,
             status: 'success',
           };
@@ -1667,12 +1749,18 @@ export async function collectSingleAIResponse(params: {
             run_index: runIndex,
             timestamp: new Date().toISOString(),
             raw_response: rawText,
-            citations: await resolveAndVerifyCitations(rawCitations, websiteUrl),
+            citations: await resolveAndVerifyCitations(rawCitations, websiteUrl, {
+              brandDomains: brandScope.brandDomains,
+            }),
             tokens_in: rResp.usage?.input_tokens ?? 0,
             tokens_out: rResp.usage?.output_tokens ?? 0,
             cache_read_tokens:
               (rResp.usage as { input_tokens_details?: { cached_tokens?: number } } | undefined)
                 ?.input_tokens_details?.cached_tokens ?? 0,
+            ...collectionMeta,
+            web_search_enabled: true,
+            web_search_used: rawCitations.length > 0,
+            web_search_count: rawCitations.length > 0 ? 1 : 0,
             latency_ms: Date.now() - startedAt,
             status: 'success',
           };
@@ -1762,13 +1850,18 @@ export async function collectSingleAIResponse(params: {
         raw_response: String(rawText).trim(),
         citations: await resolveAndVerifyCitations(
           searchSnippets.map((s) => ({ url: s.url, title: s.title })),
-          websiteUrl
+          websiteUrl,
+          { brandDomains: brandScope.brandDomains }
         ),
         tokens_in: resp.usage?.prompt_tokens ?? 0,
         tokens_out: resp.usage?.completion_tokens ?? 0,
         cache_read_tokens:
           (resp.usage as { prompt_tokens_details?: { cached_tokens?: number } } | undefined)
             ?.prompt_tokens_details?.cached_tokens ?? 0,
+        ...collectionMeta,
+        web_search_enabled: true,
+        web_search_used: searchSnippets.length > 0,
+        web_search_count: searchSnippets.length > 0 ? 1 : 0,
         latency_ms: Date.now() - startedAt,
         status: rawText ? 'success' : 'error',
         error_message: rawText ? undefined : 'DeepSeek trả về phản hồi rỗng.',
@@ -1961,11 +2054,16 @@ export async function collectSingleAIResponse(params: {
       run_index: runIndex,
       timestamp: new Date().toISOString(),
       raw_response: rawResponse,
-      citations: await resolveAndVerifyCitations(rawCitations, websiteUrl),
+      citations: await resolveAndVerifyCitations(rawCitations, websiteUrl, {
+        brandDomains: brandScope.brandDomains,
+      }),
       tokens_in: totalTokensIn,
       tokens_out: totalTokensOut,
       cache_read_tokens: totalCacheRead,
       cache_write_tokens: totalCacheWrite,
+      ...collectionMeta,
+      web_search_enabled: true,
+      web_search_used: totalWebSearches > 0 || rawCitations.length > 0,
       web_search_count: totalWebSearches,
       latency_ms: Date.now() - startedAt,
       status: rawResponse ? 'success' : 'error',
@@ -2000,11 +2098,12 @@ export async function classifyAIResponseWithLLM(params: {
 }): Promise<ResponseAnalysis> {
   const { questionText, responseRecord, config, orgId = '' } = params;
 
+  const selfNames = [...config.brand_aliases, ...(config.owned_products ?? [])];
   const classCacheKey = aiCache.hashKey({
-    v: 5,
+    v: 6,
     orgId,
     brand: config.brand_name,
-    aliases: config.brand_aliases,
+    aliases: selfNames,
     competitors: config.competitors,
     questionText,
     rawResponse: responseRecord.raw_response,
@@ -2023,7 +2122,7 @@ export async function classifyAIResponseWithLLM(params: {
   const codeBrandMentioned = detectBrandMention(
     responseRecord.raw_response,
     config.brand_name,
-    config.brand_aliases
+    selfNames
   );
   const codeBrandUrlCited = responseRecord.citations.some((c) => c.is_brand_domain);
 
@@ -2032,7 +2131,7 @@ export async function classifyAIResponseWithLLM(params: {
   // extra LLM call.
   if (!codeBrandMentioned && !codeBrandUrlCited) {
     const normalizedRaw = normalizeMentionText(responseRecord.raw_response);
-    const normalizedMention = [config.brand_name, ...config.brand_aliases]
+    const normalizedMention = [config.brand_name, ...selfNames]
       .map(normalizeMentionText)
       .filter(Boolean)
       .some((signal) => normalizedRaw.includes(signal));
@@ -2062,8 +2161,8 @@ export async function classifyAIResponseWithLLM(params: {
 
   const prompt = `Bạn là bộ phân loại dữ liệu GEO Audit. Chỉ trả về JSON đúng schema.
 
-Thương hiệu cần đánh giá: "${config.brand_name}" (Aliases: ${
-    config.brand_aliases.join(', ') || 'Không có'
+Thương hiệu cần đánh giá: "${config.brand_name}" (Aliases/sản phẩm con: ${
+    selfNames.join(', ') || 'Không có'
   })
 Đối thủ đã biết: ${config.competitors.join(', ') || 'Chưa xác định'}
 Website thương hiệu được trích dẫn trong citations (kiểm tra bằng code): ${
@@ -2082,6 +2181,7 @@ ${responseRecord.raw_response.slice(0, 4500)}
 Định nghĩa brand_mention_type:
 - none: Thương hiệu không xuất hiện trong câu trả lời.
 - negative_absence: AI nói thương hiệu KHÔNG có/không được liệt kê/không tìm thấy/không nằm trong danh sách. Đây KHÔNG phải là được nhắc tới; brand_mentioned phải là false.
+- negative_mention: AI nhắc thương hiệu nhưng đánh giá tiêu cực rõ ràng (ví dụ "chất lượng kém", "không đáng tin", "nên tránh"). Đây KHÔNG phải là visibility; brand_mentioned phải là false, visibility_level = absent (hoặc source_only nếu website được trích).
 - neutral_listing: Thương hiệu chỉ xuất hiện trong một danh sách hoặc đoạn văn, không có lời khuyên.
 - evaluated: AI phân tích ưu/nhược điểm hoặc năng lực thương hiệu nhưng không khuyên rõ.
 - recommended: AI chủ động đề xuất thương hiệu cho nhu cầu của người hỏi.
@@ -2103,7 +2203,8 @@ ${responseRecord.raw_response.slice(0, 4500)}
 
 Quy tắc:
 - Nếu không chắc chắn giữa 2 mức, chọn mức thấp hơn và hạ confidence (< 0.75).
-- Nếu brand_mention_type = negative_absence thì brand_mentioned = false và visibility_level = absent (hoặc source_only nếu website được trích).
+- Nếu brand_mention_type = negative_absence hoặc negative_mention thì brand_mentioned = false và visibility_level = absent (hoặc source_only nếu website được trích).
+- Nếu sentiment = negative và thương hiệu được nhắc tới, dùng brand_mention_type = negative_mention.
 - brand_mentioned chỉ được true với neutral_listing, evaluated hoặc recommended.
 - position_basis = explicit_rank chỉ khi thương hiệu nằm trong danh sách đánh số hoặc câu "top N"; nếu chỉ là thứ tự xuất hiện trong đoạn văn thì position_basis = none và brand_position = null.
 - brand_position: thứ hạng số nguyên của "${config.brand_name}" trong danh sách đánh số (1..10), hoặc null nếu không xếp hạng.
@@ -2230,7 +2331,7 @@ Quy tắc:
 
   if (!parsed) {
     const fallbackText = await callFallbackJsonProvider(
-      `${prompt}\n\nTrả về JSON object với các trường: brand_mentioned (boolean), brand_mention_type ("none"|"negative_absence"|"neutral_listing"|"evaluated"|"recommended"), recommendation_strength (0..3), position_basis ("explicit_rank"|"none"), sentiment ("positive"|"neutral"|"mixed"|"negative"|"insufficient_info"), brand_position (number|null), visibility_level (string), is_top3 (boolean), is_top5 (boolean), is_top10 (boolean), providers_listed ([{name, position, recommended}] tối đa 10 mục), answer_type ("recommendation"|"comparison"|"informational"|"directory"|"other"), positive_attributes (string[]), negative_attributes (string[]), information_gap_attributes (string[]), evidence_quote (string), confidence (number 0..1).`
+      `${prompt}\n\nTrả về JSON object với các trường: brand_mentioned (boolean), brand_mention_type ("none"|"negative_absence"|"negative_mention"|"neutral_listing"|"evaluated"|"recommended"), recommendation_strength (0..3), position_basis ("explicit_rank"|"none"), sentiment ("positive"|"neutral"|"mixed"|"negative"|"insufficient_info"), brand_position (number|null), visibility_level (string), is_top3 (boolean), is_top5 (boolean), is_top10 (boolean), providers_listed ([{name, position, recommended}] tối đa 10 mục), answer_type ("recommendation"|"comparison"|"informational"|"directory"|"other"), positive_attributes (string[]), negative_attributes (string[]), information_gap_attributes (string[]), evidence_quote (string), confidence (number 0..1).`
     );
     if (fallbackText) {
       try {
@@ -2250,11 +2351,12 @@ Quy tắc:
   const negativeAbsence = detectNegativeBrandAbsence(
     responseRecord.raw_response,
     config.brand_name,
-    config.brand_aliases
+    selfNames
   );
   const validMentionTypes = new Set<BrandMentionType>([
     'none',
     'negative_absence',
+    'negative_mention',
     'neutral_listing',
     'evaluated',
     'recommended',
@@ -2280,8 +2382,65 @@ Quy tắc:
           : 'neutral_listing';
   }
 
+  const validSentiments = new Set<SentimentLabel>([
+    'positive',
+    'neutral',
+    'mixed',
+    'negative',
+    'insufficient_info',
+  ]);
+  let sentiment: SentimentLabel = validSentiments.has(parsed.sentiment as SentimentLabel)
+    ? (parsed.sentiment as SentimentLabel)
+    : brandMentionType === 'negative_absence' || brandMentionType === 'negative_mention'
+      ? 'negative'
+      : brandMentionType !== 'none'
+        ? 'neutral'
+        : 'insufficient_info';
+
+  const infoGap =
+    (parsed.information_gap_attributes?.length ?? 0) > 0 ||
+    /(không có dữ liệu|không đủ thông tin|chưa công bố|không tìm thấy thông tin|thiếu thông tin|insufficient information|no verified information)/i.test(
+      responseRecord.raw_response
+    );
+  const explicitNegative = detectNegativeBrandMention(
+    responseRecord.raw_response,
+    config.brand_name,
+    selfNames
+  );
+  if (
+    !negativeAbsence &&
+    !explicitNegative &&
+    infoGap &&
+    sentiment === 'negative'
+  ) {
+    // "Không có dữ liệu xác thực" is an information gap, not a negative
+    // evaluation. Keep it out of the negative-sentiment KPI.
+    sentiment = 'insufficient_info';
+    if (brandMentionType === 'negative_mention') {
+      brandMentionType = codeBrandMentioned ? 'neutral_listing' : 'none';
+    }
+  }
+
+  // A clearly negative evaluation is not positive visibility. It remains in
+  // the sample denominator but is excluded from mention/recommendation rates.
+  if (
+    brandMentionType !== 'negative_absence' &&
+    sentiment === 'negative' &&
+    (brandMentionType !== 'none' || codeBrandMentioned || Boolean(parsed.brand_mentioned))
+  ) {
+    brandMentionType = 'negative_mention';
+  }
+
+  if (brandMentionType === 'negative_absence' || brandMentionType === 'negative_mention') {
+    sentiment = 'negative';
+  } else if (brandMentionType === 'none') {
+    sentiment = 'insufficient_info';
+  }
+
   const finalBrandMentioned =
-    brandMentionType !== 'none' && brandMentionType !== 'negative_absence';
+    brandMentionType !== 'none' &&
+    brandMentionType !== 'negative_absence' &&
+    brandMentionType !== 'negative_mention';
 
   const validLevels = new Set<VisibilityLevel>([
     'recommended',
@@ -2306,7 +2465,7 @@ Quy tắc:
 
   const providersListed = (parsed.providers_listed ?? []).slice(0, 10);
   const matchedSelfProvider = providersListed.find((p) =>
-    isSelfProviderName(p.name, config.brand_name, config.brand_aliases)
+    isSelfProviderName(p.name, config.brand_name, selfNames)
   );
 
   const explicitRankAllowed = parsed.position_basis !== 'none';
@@ -2363,21 +2522,6 @@ Quy tắc:
         )
       )
     : 0;
-
-  const validSentiments = new Set<SentimentLabel>([
-    'positive',
-    'neutral',
-    'mixed',
-    'negative',
-    'insufficient_info',
-  ]);
-  const sentiment: SentimentLabel = validSentiments.has(parsed.sentiment as SentimentLabel)
-    ? (parsed.sentiment as SentimentLabel)
-    : brandMentionType === 'negative_absence'
-      ? 'negative'
-      : finalBrandMentioned
-        ? 'neutral'
-        : 'insufficient_info';
 
   const analysisResult: ResponseAnalysis = {
     brand_mentioned: finalBrandMentioned,

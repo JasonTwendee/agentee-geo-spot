@@ -65,6 +65,8 @@ export function QuestionsTab({
       brandName: audit.config.brand_name,
       brandAliases: audit.config.brand_aliases,
       websiteUrl: audit.config.website_url,
+      brandDomains: audit.config.brand_domains,
+      ownedProducts: audit.config.owned_products,
     });
 
   const updateItem = (id: string, patch: Partial<AuditQuestion>) => {
@@ -78,8 +80,10 @@ export function QuestionsTab({
         const scope = brandScopeFor(next.text, next.category);
         next.has_brand_name = scope.hasBrandName;
         next.validation_flags = scope.flags.length > 0 ? scope.flags : undefined;
-        if (scope.flags.includes('brand_leak')) {
+        if (scope.flags.length > 0) {
           next.approved = false;
+        } else if (patch.approved === true) {
+          next.approved = true;
         }
         return next;
       })
@@ -104,7 +108,7 @@ export function QuestionsTab({
       has_brand_name: scope.hasBrandName,
       validation_flags: scope.flags.length > 0 ? scope.flags : undefined,
       max_level: newMaxLevel,
-      approved: !scope.flags.includes('brand_leak'),
+      approved: scope.flags.length === 0,
     };
     setDraft((prev) => [...prev, item]);
     setNewText('');

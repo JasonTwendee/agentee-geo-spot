@@ -54,6 +54,9 @@ export function NewAuditModal({
   onSubmit,
 }: NewAuditModalProps) {
   const [websiteUrl, setWebsiteUrl] = useState('');
+  const [brandAliases, setBrandAliases] = useState('');
+  const [brandDomains, setBrandDomains] = useState('');
+  const [ownedProducts, setOwnedProducts] = useState('');
   const [auditLevel, setAuditLevel] = useState<AuditLevel>(DEFAULT_AUDIT_LEVEL);
   const [platforms, setPlatforms] = useState<AIPlatform[]>(['claude']);
   const [submitting, setSubmitting] = useState(false);
@@ -93,6 +96,9 @@ export function NewAuditModal({
   useEffect(() => {
     if (!open) return;
     setWebsiteUrl(defaultWebsiteUrl);
+    setBrandAliases('');
+    setBrandDomains('');
+    setOwnedProducts('');
     setError(null);
   }, [open, defaultWebsiteUrl]);
 
@@ -118,6 +124,16 @@ export function NewAuditModal({
       return [...current, platform];
     });
   };
+
+  const splitList = (value: string) =>
+    Array.from(
+      new Set(
+        value
+          .split(/[,;\n]+/)
+          .map((item) => item.trim())
+          .filter(Boolean)
+      )
+    );
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -148,8 +164,18 @@ export function NewAuditModal({
 
     setSubmitting(true);
     try {
-      await onSubmit({ website_url: candidate, audit_level: auditLevel, platforms });
+      await onSubmit({
+        website_url: candidate,
+        audit_level: auditLevel,
+        platforms,
+        brand_aliases: splitList(brandAliases),
+        brand_domains: splitList(brandDomains),
+        owned_products: splitList(ownedProducts),
+      });
       setWebsiteUrl('');
+      setBrandAliases('');
+      setBrandDomains('');
+      setOwnedProducts('');
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể khởi tạo phiên đánh giá.');
@@ -382,6 +408,44 @@ export function NewAuditModal({
                   Chi phí tăng theo số nền tảng; mỗi nền tảng dùng web search riêng.
                 </p>
               </div>
+
+              <details className="rounded-card border border-hairline-soft bg-surface px-4 py-3 text-[11px] leading-relaxed text-slate-ink">
+                <summary className="cursor-pointer font-semibold text-ink">
+                  Hồ sơ thương hiệu (tuỳ chọn, giúp tách đúng thương hiệu và sản phẩm con)
+                </summary>
+                <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                  <label className="block">
+                    <span className="mb-1 block font-semibold text-ink">Tên gọi khác</span>
+                    <input
+                      value={brandAliases}
+                      onChange={(event) => setBrandAliases(event.target.value)}
+                      placeholder="Twendee, TwendeeSoft"
+                      className="ui-input h-9 text-xs"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block font-semibold text-ink">Tên miền phụ</span>
+                    <input
+                      value={brandDomains}
+                      onChange={(event) => setBrandDomains(event.target.value)}
+                      placeholder="twendee.io"
+                      className="ui-input h-9 text-xs"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block font-semibold text-ink">Sản phẩm con</span>
+                    <input
+                      value={ownedProducts}
+                      onChange={(event) => setOwnedProducts(event.target.value)}
+                      placeholder="Agentee"
+                      className="ui-input h-9 text-xs"
+                    />
+                  </label>
+                </div>
+                <p className="mt-2 text-[10px] text-muted-ink">
+                  Phân tách bằng dấu phẩy. Sản phẩm con không bị xếp là đối thủ; tên miền phụ được tính là nguồn của thương hiệu.
+                </p>
+              </details>
 
               <div className="rounded-card border border-hairline-soft bg-surface px-4 py-3 text-[11px] leading-relaxed text-slate-ink">
                 <span className="font-semibold text-ink">Hệ thống tự nhận diện:</span> thương hiệu,

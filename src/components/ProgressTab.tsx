@@ -114,14 +114,16 @@ function MetricCard({
 }
 
 function ScoreChart({ brand }: { brand: BrandGroup }) {
+  const scoreOf = (audit: BrandGroup['audits'][number]) =>
+    audit.discovery_score ?? audit.geo_total;
   const history = brand.audits
-    .filter((audit) => audit.geo_total !== null)
+    .filter((audit) => scoreOf(audit) !== null)
     .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
 
   if (history.length === 0) {
     return (
       <div className="flex h-48 items-center justify-center rounded-card bg-surface text-sm text-muted-ink">
-        Chưa có điểm GEO để vẽ tiến trình.
+        Chưa có điểm khám phá để vẽ tiến trình.
       </div>
     );
   }
@@ -133,7 +135,7 @@ function ScoreChart({ brand }: { brand: BrandGroup }) {
   const innerH = height - pad.top - pad.bottom;
   const x = (index: number) => pad.left + (history.length === 1 ? innerW / 2 : (index / (history.length - 1)) * innerW);
   const y = (score: number) => pad.top + (1 - Math.min(100, Math.max(0, score)) / 100) * innerH;
-  const points = history.map((audit, index) => `${x(index)},${y(audit.geo_total ?? 0)}`).join(' ');
+  const points = history.map((audit, index) => `${x(index)},${y(scoreOf(audit) ?? 0)}`).join(' ');
 
   return (
     <svg viewBox={`0 0 ${width} ${height}`} className="h-48 w-full" role="img" aria-label="Tiến trình điểm GEO theo thời gian">
@@ -168,14 +170,14 @@ function ScoreChart({ brand }: { brand: BrandGroup }) {
         <g key={audit.id}>
           <circle
             cx={x(index)}
-            cy={y(audit.geo_total ?? 0)}
+            cy={y(scoreOf(audit) ?? 0)}
             r="4.5"
             fill="#0e4f45"
             stroke="#ffffff"
             strokeWidth="2"
           />
           <title>
-            {formatDate(audit.last_measured_at ?? audit.created_at)} · {audit.geo_total?.toFixed(1)}/100 · {platformLabel(audit)}
+            {formatDate(audit.last_measured_at ?? audit.created_at)} · {scoreOf(audit)?.toFixed(1)}/100 · {platformLabel(audit)}
           </title>
         </g>
       ))}

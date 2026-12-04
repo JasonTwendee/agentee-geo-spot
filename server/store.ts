@@ -23,6 +23,10 @@ import {
 import { getAuditLevelConfig, getSearchBudget, inferAuditLevel } from '../src/lib/auditLevels.ts';
 import { buildFallbackSiteIdentity, deriveAliasesFromBrand } from '../src/lib/siteIdentity.ts';
 import { selectRetryQuestionIds } from '../src/lib/retrySelection.ts';
+import {
+  isBrandedQuestionCategory,
+  validateQuestionBrandScope,
+} from '../src/lib/brandLeak.ts';
 import { aiCache } from './aiCache.ts';
 import { crawlAndAuditWebsite } from './crawler.ts';
 import { sanitizeReportSynthesis } from './aiHelpers.ts';
@@ -61,16 +65,29 @@ class AuditStore {
               run.scores &&
               run.responses?.some((resp) => resp.status === 'success' && resp.analysis) &&
               (run.scores.top10_rate === undefined ||
+                !run.scores.sample_ledger ||
                 !run.scores.competitors?.some((c) => c.is_self) ||
                 run.scores.by_platform?.some((p) => p.mentioned_rate === undefined))
             ) {
+              const baseResponses = scoringResponsesForAudit(
+                run.config,
+                run.responses ?? []
+              );
               run.scores = computeAuditScores({
                 technicalScore: run.technical?.total_score ?? 0,
                 questions: run.questions ?? [],
-                responses: run.responses ?? [],
+                responses: baseResponses,
+                allResponses: run.responses ?? [],
                 brandName: run.config.brand_name,
                 brandAliases: run.config.brand_aliases,
+                ownedProducts: run.config.owned_products,
                 competitors: run.config.competitors,
+                expectedResponses: expectedBaseResponses(
+                  run.config,
+                  run.questions ?? []
+                ),
+                platforms: run.config.platforms,
+                repeatCount: run.config.repeat_count,
               });
               upgraded = true;
             }
@@ -320,7 +337,15 @@ export async function executeCrawlAndQuestionsPipeline(auditId: string): Promise
     const requestedIndustry = run.config.industry;
     auditStore.update(auditId, (r) => {
       r.config.brand_name = identity.brand_name;
-      r.config.brand_aliases = identity.brand_aliases;
+      r.config.brand_aliases = Array.from(
+        new Set([...r.config.brand_aliases, ...identity.brand_aliases])
+      );
+      r.config.brand_domains = Array.from(
+        new Set([...(r.config.brand_domains ?? []), ...(identity.brand_domains ?? [])])
+      );
+      r.config.owned_products = Array.from(
+        new Set([...(r.config.owned_products ?? []), ...(identity.owned_products ?? [])])
+      );
       // Explicit user input wins over auto-detection; otherwise a site with
       // mixed English copy can silently turn a Vietnamese audit into English.
       r.config.market =
@@ -490,10 +515,15 @@ export async function recrawlTechnicalAndResynthesize(auditId: string): Promise<
     scores = computeAuditScores({
       technicalScore: technical.total_score,
       questions: run.questions,
-      responses: run.responses,
+      responses: scoringResponsesForAudit(nextConfig, run.responses),
+      allResponses: run.responses,
       brandName: nextConfig.brand_name,
       brandAliases: nextConfig.brand_aliases,
+      ownedProducts: nextConfig.owned_products,
       competitors: nextConfig.competitors,
+      expectedResponses: expectedBaseResponses(nextConfig, run.questions),
+      platforms: nextConfig.platforms,
+      repeatCount: nextConfig.repeat_count,
     });
   }
 
@@ -566,6 +596,45 @@ function scoringResponsesForAudit(
     : responses;
 }
 
+function isRunnableQuestion(
+  question: AuditQuestion,
+  config?: AuditRunConfig
+): boolean {
+  if (!question.approved || question.validation_flags?.length) return false;
+  if (config) {
+    const scope = validateQuestionBrandScope({
+      text: question.text,
+      category: question.category,
+      brandName: config.brand_name,
+      brandAliases: config.brand_aliases,
+      websiteUrl: config.website_url,
+      brandDomains: config.brand_domains,
+      ownedProducts: config.owned_products,
+    });
+    if (scope.flags.length > 0) return false;
+    return isBrandedQuestionCategory(question.category) === scope.hasBrandName;
+  }
+  const brandedCategory = isBrandedQuestionCategory(question.category);
+  const hasBrand =
+    typeof question.has_brand_name === 'boolean'
+      ? question.has_brand_name
+      : brandedCategory;
+  return brandedCategory === hasBrand;
+}
+
+function expectedBaseResponses(
+  config: AuditRunConfig,
+  questions: AuditQuestion[]
+): number {
+  const levelConfig = getAuditLevelConfig(inferAuditLevel(config));
+  const approved = questions
+    .filter((question) => isRunnableQuestion(question, config))
+    .slice(0, levelConfig.question_count).length;
+  const repeats = Math.max(1, Math.min(3, config.repeat_count || 1));
+  const platforms = Math.max(1, config.platforms.length);
+  return approved * repeats * platforms;
+}
+
 function responseTaskKey(response: AIResponseRecord): string {
   return `${response.platform}|${response.question_id}|${response.run_index}`;
 }
@@ -614,7 +683,7 @@ export async function executeCollectAnalyzeAndReportPipeline(
   }
   const levelConfig = getAuditLevelConfig(resolvedLevel);
   const approvedQuestions = run.questions
-    .filter((q) => q.approved)
+    .filter((question) => isRunnableQuestion(question, run.config))
     .slice(0, levelConfig.question_count);
   if (approvedQuestions.length === 0) {
     auditStore.update(auditId, (r) => {
@@ -634,10 +703,14 @@ export async function executeCollectAnalyzeAndReportPipeline(
   const retryRuns = Math.max(0, run.config.retry_runs ?? levelConfig.retry_runs);
   const collectionEntity = {
     brandName: run.config.brand_name,
+    brandAliases: run.config.brand_aliases,
     websiteUrl: run.config.website_url,
+    brandDomains: run.config.brand_domains,
+    ownedProducts: run.config.owned_products,
     address: run.technical?.local_business?.address,
     industry: run.config.industry,
     market: run.config.market,
+    language: run.config.market,
   };
 
   if (activePipelines.has(auditId)) {
@@ -896,7 +969,11 @@ export async function executeCollectAnalyzeAndReportPipeline(
       allResponses: collectedResponses,
       brandName: latestRun.config.brand_name,
       brandAliases: latestRun.config.brand_aliases,
+      ownedProducts: latestRun.config.owned_products,
       competitors: latestRun.config.competitors,
+      expectedResponses: approvedQuestions.length * repeatCount * platforms.length,
+      platforms,
+      repeatCount,
     });
 
     auditStore.update(auditId, (r) => {
@@ -1006,7 +1083,11 @@ export function forkAuditPlatformSubset(
     allResponses: baseResponses,
     brandName: source.config.brand_name,
     brandAliases: source.config.brand_aliases,
+    ownedProducts: source.config.owned_products,
     competitors: source.config.competitors,
+    expectedResponses: expected,
+    platforms: selected,
+    repeatCount: baseRepeat,
   });
   const updated = auditStore.update(fork.id, (run) => {
     run.questions = questions;
@@ -1056,7 +1137,11 @@ export async function executeReanalyzeOnly(auditId: string): Promise<AuditRun | 
     allResponses: updatedResponses,
     brandName: run.config.brand_name,
     brandAliases: run.config.brand_aliases,
+    ownedProducts: run.config.owned_products,
     competitors: run.config.competitors,
+    expectedResponses: expectedBaseResponses(run.config, run.questions),
+    platforms: run.config.platforms,
+    repeatCount: run.config.repeat_count,
   });
 
   return auditStore.update(auditId, (r) => {
@@ -1084,7 +1169,11 @@ export function saveHumanQALabel(params: {
         allResponses: r.responses,
         brandName: r.config.brand_name,
         brandAliases: r.config.brand_aliases,
+        ownedProducts: r.config.owned_products,
         competitors: r.config.competitors,
+        expectedResponses: expectedBaseResponses(r.config, r.questions),
+        platforms: r.config.platforms,
+        repeatCount: r.config.repeat_count,
       });
     }
   });

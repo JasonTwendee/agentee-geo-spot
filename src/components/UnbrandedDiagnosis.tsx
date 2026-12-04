@@ -23,6 +23,8 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
   const unbrandedQuestions = audit.questions.filter(
     (question) => question.approved && !question.has_brand_name
   );
+  const unbrandedQuestionCount =
+    scores.sample_ledger?.unbranded_question_count ?? unbrandedQuestions.length;
   const unbrandedResponses = audit.responses.filter((response) => {
     if (response.status !== 'success' || !response.analysis) return false;
     if (response.run_index > baseRepeat) return false;
@@ -34,7 +36,9 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
     (response) => response.analysis?.brand_mentioned
   );
   const recommended = unbrandedResponses.filter(
-    (response) => response.analysis?.visibility_level === 'recommended'
+    (response) =>
+      (response.analysis?.recommendation_strength ?? 0) >= 2 ||
+      response.analysis?.visibility_level === 'recommended'
   );
   const top3 = unbrandedResponses.filter((response) => response.analysis?.is_top3);
   const lost = unbrandedResponses.filter((response) => {
@@ -43,10 +47,13 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
     return analysis.visibility_level !== 'recommended' && !analysis.is_top3;
   });
 
-  const total = unbrandedResponses.length;
-  const mentionRate = total > 0 ? (mentioned.length / total) * 100 : 0;
-  const recommendedRate = total > 0 ? (recommended.length / total) * 100 : 0;
-  const top3Rate = total > 0 ? (top3.length / total) * 100 : 0;
+  const total = scores.unbranded_count || unbrandedResponses.length;
+  const mentionRate =
+    scores.unbranded_mentioned_rate ?? (total > 0 ? (mentioned.length / total) * 100 : 0);
+  const recommendedRate =
+    scores.unbranded_recommended_rate ?? (total > 0 ? (recommended.length / total) * 100 : 0);
+  const top3Rate =
+    scores.unbranded_top3_rate ?? (total > 0 ? (top3.length / total) * 100 : 0);
 
   // Category scores are computed from unbranded answers only, so the card
   // explains the exact segment instead of mixing branded answers.
@@ -84,7 +91,7 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
         !isLikelyCompetitor(
           provider.name,
           audit.config.brand_name,
-          audit.config.brand_aliases,
+          [...audit.config.brand_aliases, ...(audit.config.owned_products ?? [])],
           audit.config.competitors
         )
       ) {
@@ -186,7 +193,7 @@ export function UnbrandedDiagnosis({ audit, report = false }: UnbrandedDiagnosis
             <span className="text-[11px] font-medium text-[#b42318]/60">/100</span>
           </div>
           <div className="text-[9px] text-[#9f1d14]/70">
-            {unbrandedQuestions.length} câu hỏi · {unbrandedResponses.length} câu trả lời
+            {unbrandedQuestionCount} câu hỏi · {total} câu trả lời
           </div>
         </div>
       </div>

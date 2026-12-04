@@ -485,6 +485,8 @@ async function startServer() {
       visibility_score: r.scores?.visibility_score ?? null,
       branded_score: r.scores?.branded_score ?? null,
       unbranded_score: r.scores?.unbranded_score ?? null,
+      discovery_score: r.scores?.discovery_score ?? null,
+      brand_defense_score: r.scores?.brand_defense_score ?? null,
       last_measured_at: (() => {
         const successful = r.responses.filter((response) => response.status === 'success');
         if (successful.length === 0) return r.technical?.crawled_at ?? r.updated_at;
@@ -579,6 +581,12 @@ async function startServer() {
         brand_name: brandName,
         brand_aliases: Array.isArray(body.brand_aliases)
           ? body.brand_aliases.map((s) => String(s).trim()).filter(Boolean)
+          : [],
+        brand_domains: Array.isArray(body.brand_domains)
+          ? body.brand_domains.map((s) => String(s).trim()).filter(Boolean)
+          : [],
+        owned_products: Array.isArray(body.owned_products)
+          ? body.owned_products.map((s) => String(s).trim()).filter(Boolean)
           : [],
         competitors: Array.isArray(body.competitors)
           ? body.competitors.map((s) => String(s).trim()).filter(Boolean)

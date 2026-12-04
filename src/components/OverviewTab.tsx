@@ -103,6 +103,8 @@ function KpiTile({
 
 function PlatformCard({ platform }: { platform: ScopeScore }) {
   const short = SHORT_AI_NAME[platform.scope_key] ?? platform.label;
+  const unavailable = platform.status === 'unavailable';
+  const lowCoverage = platform.status === 'low_coverage';
   return (
     <div className="ui-card p-5">
       <div className="flex items-start justify-between gap-3">
@@ -112,18 +114,27 @@ function PlatformCard({ platform }: { platform: ScopeScore }) {
           </span>
           <div>
             <div className="text-[13px] font-bold text-ink">{short}</div>
-            <div className="text-[10px] text-muted-ink">{platform.sample_count} câu trả lời</div>
+            <div className="text-[10px] text-muted-ink">
+              {platform.sample_count}/{platform.expected_count ?? platform.sample_count} câu trả lời hợp lệ
+            </div>
+            {(unavailable || lowCoverage) && (
+              <div className="mt-0.5 text-[9px] font-semibold text-amber-700">
+                {unavailable ? 'Mẫu không đủ — không xếp hạng' : 'Mẫu thấp — chỉ tham khảo'}
+              </div>
+            )}
           </div>
         </div>
         <div className="text-right">
           <div className="font-mono text-xl font-semibold tabular-nums text-ink">
-            {platform.score.toFixed(1)}
+            {unavailable ? 'N/A' : platform.score.toFixed(1)}
           </div>
-          <div className="text-[9px] font-semibold uppercase tracking-[0.12em] text-muted-ink">/100</div>
+          <div className="text-[9px] font-semibold uppercase tracking-[0.12em] text-muted-ink">
+            {unavailable ? `${(platform.coverage_pct ?? 0).toFixed(0)}% mẫu` : '/100'}
+          </div>
         </div>
       </div>
       <div className="mt-4">
-        <MetricBar value={platform.score} barClass="bg-brand-blue" />
+        <MetricBar value={unavailable ? 0 : platform.score} barClass="bg-brand-blue" />
       </div>
       <div className="mt-4 grid grid-cols-3 gap-2 border-t border-hairline-soft pt-3">
         <div>
@@ -341,22 +352,26 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
             label="Điểm khám phá"
             value={scores ? discoveryScore.toFixed(1) : '—'}
             suffix="/100"
-            note={scores ? `${scores.unbranded_count} câu khách chưa biết · ±${scores.visibility_ci_margin.toFixed(1)}` : 'Chờ chạy thu thập AI'}
+            note={scores ? `${scores.unbranded_count} lượt trả lời chưa biết · ±${scores.visibility_ci_margin.toFixed(1)}` : 'Chờ chạy thu thập AI'}
             tone="yellow"
             icon={<Eye className="h-4 w-4" />}
           />
           <KpiTile
             label="Điểm phòng thủ"
             value={brandDefenseScore !== null ? brandDefenseScore.toFixed(1) : '—'}
-            note={`${scores?.branded_count ?? 0} câu hỏi đích danh thương hiệu`}
+            note={`${scores?.sample_ledger?.branded_question_count ?? 0} câu hỏi đích danh · ${scores?.branded_count ?? 0} lượt trả lời`}
             tone="rose"
             icon={<Sparkles className="h-4 w-4" />}
           />
           <KpiTile
-            label="Tỷ lệ được nhắc"
-            value={scores ? scores.mentioned_rate.toFixed(1) : '—'}
+            label="Tỷ lệ được nhắc (chưa biết)"
+            value={scores ? (scores.unbranded_mentioned_rate ?? scores.mentioned_rate).toFixed(1) : '—'}
             suffix="%"
-            note={scores ? `${scores.valid_responses_count} câu hợp lệ · ${scores.missing_responses_count} thiếu` : 'Chờ chạy thu thập AI'}
+            note={
+              scores
+                ? `${scores.unbranded_count} lượt chưa biết · đã biết ${(scores.branded_mentioned_rate ?? 0).toFixed(1)}% · ${scores.missing_responses_count} lượt loại`
+                : 'Chờ chạy thu thập AI'
+            }
             tone="coral"
             icon={<TrendingUp className="h-4 w-4" />}
           />
@@ -510,19 +525,22 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
           </div>
 
           <div className="ui-feature-card">
-            <span className="ui-label">Phễu hiện diện</span>
+            <span className="ui-label">Phễu hiện diện · khách chưa biết thương hiệu</span>
             <h2 className="mt-1 font-display text-lg font-semibold tracking-tight text-ink">
               Khách có thấy bạn không?
             </h2>
+            <p className="mt-1 text-[11px] text-muted-ink">
+              Mẫu: {scores.unbranded_count} câu trả lời thuộc câu hỏi không chứa tên thương hiệu.
+            </p>
             <div className="mt-4 divide-y divide-hairline-soft">
               {[
-                { label: 'AI có nhắc tới bạn', desc: 'Thương hiệu xuất hiện trong câu trả lời', value: scores.mentioned_rate },
-                { label: 'AI chủ động gợi ý bạn', desc: 'AI đề xuất thương hiệu cho nhu cầu người hỏi', value: scores.recommended_rate },
-                { label: 'Nằm trong 10 gợi ý đầu', desc: 'Top 10 nhà cung cấp được AI liệt kê', value: top10Rate },
-                { label: 'Nằm trong 5 gợi ý đầu', desc: 'Top 5 nhà cung cấp được AI liệt kê', value: top5Rate },
-                { label: 'Nằm trong 3 gợi ý đầu', desc: 'Top 3 nhà cung cấp được AI liệt kê', value: scores.top3_rate },
-                { label: 'AI dẫn link về website bạn', desc: 'Domain thương hiệu xuất hiện trong nguồn trích dẫn', value: scores.cited_rate },
-                { label: 'AI chọn đối thủ thay bạn', desc: 'AI gợi ý đối thủ nhưng không nhắc thương hiệu', value: scores.replaced_rate, danger: true },
+                { label: 'AI có nhắc tới bạn', desc: 'Thương hiệu xuất hiện trong câu trả lời (không tính câu phủ định)', value: scores.unbranded_mentioned_rate ?? scores.mentioned_rate },
+                { label: 'AI chủ động gợi ý bạn', desc: 'AI đề xuất thương hiệu cho nhu cầu người hỏi', value: scores.unbranded_recommended_rate ?? scores.recommended_rate },
+                { label: 'Nằm trong 10 gợi ý đầu', desc: 'Top 10 nhà cung cấp được AI liệt kê', value: scores.unbranded_top10_rate ?? top10Rate },
+                { label: 'Nằm trong 5 gợi ý đầu', desc: 'Top 5 nhà cung cấp được AI liệt kê', value: scores.unbranded_top5_rate ?? top5Rate },
+                { label: 'Nằm trong 3 gợi ý đầu', desc: 'Top 3 nhà cung cấp được AI liệt kê', value: scores.unbranded_top3_rate ?? scores.top3_rate },
+                { label: 'AI dẫn link về website bạn', desc: 'Domain thương hiệu xuất hiện trong nguồn trích dẫn', value: scores.unbranded_cited_rate ?? scores.cited_rate },
+                { label: 'AI chọn đối thủ thay bạn', desc: 'AI gợi ý đối thủ nhưng không nhắc thương hiệu', value: scores.unbranded_replaced_rate ?? scores.replaced_rate, danger: true },
               ].map((row) => (
                 <div key={row.label} className="flex items-center justify-between gap-4 py-3">
                   <div>
@@ -566,7 +584,7 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
                       <th className="text-right">Nhắc tới</th>
                       <th className="text-right">Gợi ý</th>
                       <th className="text-right">Vị trí TB</th>
-                      <th className="text-right">Tỷ lệ xuất hiện</th>
+                      <th className="text-right">Tỷ lệ nhắc / thị phần</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -585,16 +603,25 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
                         </td>
                         <td className="text-right">
                           <div className="flex items-center justify-end gap-2">
-                            <span className="font-mono tabular-nums">{competitor.share_of_mentions.toFixed(1)}%</span>
-                            <span className="hidden w-16 sm:block">
-                              <MetricBar value={competitor.share_of_mentions} barClass={competitor.is_self ? 'bg-yellow-deep' : 'bg-hairline'} />
+                            <span className="font-mono tabular-nums">
+                              {(competitor.mention_coverage ?? 0).toFixed(1)}%
                             </span>
+                            <span className="hidden w-16 sm:block">
+                              <MetricBar value={competitor.mention_coverage ?? 0} barClass={competitor.is_self ? 'bg-yellow-deep' : 'bg-hairline'} />
+                            </span>
+                          </div>
+                          <div className="mt-0.5 font-mono text-[9px] text-muted-ink">
+                            thị phần {competitor.share_of_mentions.toFixed(1)}%
                           </div>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+                <p className="mt-2 text-[10px] leading-relaxed text-muted-ink">
+                  “Tỷ lệ nhắc” = số câu trả lời có nhắc thương hiệu / tổng câu trả lời hợp lệ.
+                  “Thị phần nhắc” = lượt nhắc của thương hiệu / tổng lượt nhắc của tất cả thương hiệu.
+                </p>
               </div>
             )}
           </div>

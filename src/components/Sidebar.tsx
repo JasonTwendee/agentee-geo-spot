@@ -112,9 +112,13 @@ function AuditRow({
           </div>
           <div className="shrink-0 text-right">
             <div className="font-mono text-sm font-semibold tabular-nums text-ink">
-              {audit.geo_total !== null ? audit.geo_total.toFixed(1) : '—'}
+              {(audit.discovery_score ?? audit.geo_total) !== null
+                ? (audit.discovery_score ?? audit.geo_total)!.toFixed(1)
+                : '—'}
             </div>
-            <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-muted-ink">GEO</div>
+            <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-muted-ink">
+              KHÁM PHÁ
+            </div>
           </div>
         </div>
       </button>
@@ -258,7 +262,7 @@ export function Sidebar({
                                 {brand.latestScore !== null ? brand.latestScore.toFixed(1) : '—'}
                               </div>
                               <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-ink">
-                                ĐIỂM
+                                KHÁM PHÁ
                               </div>
                               <span className={`ui-pill mt-1.5 ${deltaTone(brand.delta)}`}>
                                 {deltaLabel(brand.delta)}

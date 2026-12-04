@@ -22,6 +22,8 @@ export interface AuditListItem {
   visibility_score: number | null;
   branded_score?: number | null;
   unbranded_score?: number | null;
+  discovery_score?: number | null;
+  brand_defense_score?: number | null;
   last_measured_at?: string;
   questions_count?: number;
   responses_count?: number;
@@ -92,11 +94,13 @@ export function groupAuditsByBrand(audits: AuditListItem[]): BrandGroup[] {
           stableName = name;
         }
       }
-      const completed = sorted.filter((audit) => audit.geo_total !== null);
+      const headlineScore = (audit: AuditListItem) =>
+        audit.discovery_score ?? audit.geo_total;
+      const completed = sorted.filter((audit) => headlineScore(audit) !== null);
       const latestCompleted = completed[0] ?? null;
       const previousCompleted = completed[1] ?? null;
-      const latestScore = latestCompleted?.geo_total ?? null;
-      const previousScore = previousCompleted?.geo_total ?? null;
+      const latestScore = latestCompleted ? headlineScore(latestCompleted) : null;
+      const previousScore = previousCompleted ? headlineScore(previousCompleted) : null;
       const delta =
         latestScore !== null && previousScore !== null
           ? Number((latestScore - previousScore).toFixed(1))

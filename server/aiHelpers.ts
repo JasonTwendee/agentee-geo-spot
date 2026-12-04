@@ -1,5 +1,11 @@
 import { detectBrandMention } from '../src/lib/scoring.ts';
-import { detectNegativeBrandAbsence } from '../src/lib/brandLeak.ts';
+import {
+  detectBrandInText,
+  detectNegativeBrandAbsence,
+  detectNegativeBrandMention,
+  isBrandedQuestionCategory,
+  type BrandScopeInput,
+} from '../src/lib/brandLeak.ts';
 import { buildFallbackCompetitorAnalysis } from '../src/lib/competitors.ts';
 import { plainTechReason } from '../src/lib/techCopy.ts';
 import crypto from 'node:crypto';
@@ -119,12 +125,18 @@ export function pickBestAnthropicModel(availableModelIds: string[]): string {
   return cleanIds[0] || ANTHROPIC_CANDIDATE_MODELS[0];
 }
 
+export const COLLECTION_PROMPT_VERSION = 'geo-collect-v3';
+
 export interface CollectionEntityContext {
   brandName?: string;
+  brandAliases?: string[];
   websiteUrl?: string;
+  brandDomains?: string[];
+  ownedProducts?: string[];
   address?: string;
   industry?: string;
   market?: string;
+  language?: string;
 }
 
 function buildEntityGrounding(
@@ -157,6 +169,8 @@ export function buildQuestionsCacheKey(input: QuestionsCacheInput): string {
     websiteUrl: input.websiteUrl.trim().toLowerCase(),
     brandName: input.brandName.trim().toLowerCase(),
     brandAliases: [...input.brandAliases].map((a) => a.trim().toLowerCase()).sort(),
+    brandDomains: [...(input.brandDomains ?? [])].map((a) => a.trim().toLowerCase()).sort(),
+    ownedProducts: [...(input.ownedProducts ?? [])].map((a) => a.trim().toLowerCase()).sort(),
     market: input.market.trim().toLowerCase(),
     industry: input.industry.trim().toLowerCase(),
     competitors: [...input.competitors].map((c) => c.trim().toLowerCase()).sort(),
@@ -180,6 +194,8 @@ export interface QuestionsCacheInput {
   websiteUrl: string;
   brandName: string;
   brandAliases: string[];
+  brandDomains?: string[];
+  ownedProducts?: string[];
   market: string;
   industry: string;
   competitors: string[];
@@ -220,7 +236,8 @@ export function extractProviderCandidates(text: string): string[] {
 export function buildCollectionQueryPrompt(
   question: AuditQuestion,
   market = '',
-  entity?: CollectionEntityContext
+  entity?: CollectionEntityContext,
+  brandScope?: BrandScopeInput
 ): string {
   const baseText = question.text.trim();
   const isVietnamese =
@@ -230,10 +247,19 @@ export function buildCollectionQueryPrompt(
   // Brand identity may only be injected for branded questions. An unbranded
   // question must stay genuinely unbranded, otherwise the visibility metric
   // measures "AI was told to discuss the brand" instead of "AI chose it".
-  const isBrandedQuestion =
-    question.category === 'brand' ||
-    question.category === 'comparison' ||
-    question.has_brand_name === true;
+  const isBrandedQuestion = isBrandedQuestionCategory(question.category);
+
+  if (!isBrandedQuestion && brandScope) {
+    const leak = detectBrandInText(baseText, brandScope);
+    if (leak.hasBrand) {
+      throw new Error(
+        `Câu hỏi chưa biết thương hiệu còn chứa tên thương hiệu (${leak.matchedTerms.join(
+          ', '
+        )}); không gửi tới AI.`
+      );
+    }
+  }
+
   const grounding = isBrandedQuestion ? buildEntityGrounding(entity, isVietnamese) : '';
 
   if (question.category === 'brand') {
@@ -396,14 +422,26 @@ export function buildDeterministicFallbackAnalysis(params: {
   config: AuditRunConfig;
 }): ResponseAnalysis {
   const { responseRecord, config } = params;
+  const selfNames = [...config.brand_aliases, ...(config.owned_products ?? [])];
   const negativeAbsence = detectNegativeBrandAbsence(
     responseRecord.raw_response,
     config.brand_name,
-    config.brand_aliases
+    selfNames
   );
-  const brandMentioned =
+  const rawBrandMentioned = detectBrandMention(
+    responseRecord.raw_response,
+    config.brand_name,
+    selfNames
+  );
+  const negativeMention =
+    rawBrandMentioned &&
     !negativeAbsence &&
-    detectBrandMention(responseRecord.raw_response, config.brand_name, config.brand_aliases);
+    detectNegativeBrandMention(
+      responseRecord.raw_response,
+      config.brand_name,
+      selfNames
+    );
+  const brandMentioned = rawBrandMentioned && !negativeAbsence && !negativeMention;
   const brandUrlCited = responseRecord.citations.some((c) => c.is_brand_domain);
 
   let level: VisibilityLevel = 'absent';
@@ -415,12 +453,14 @@ export function buildDeterministicFallbackAnalysis(params: {
     brand_mentioned: brandMentioned,
     brand_mention_type: negativeAbsence
       ? 'negative_absence'
-      : brandMentioned
-        ? 'neutral_listing'
-        : 'none',
+      : negativeMention
+        ? 'negative_mention'
+        : brandMentioned
+          ? 'neutral_listing'
+          : 'none',
     recommendation_strength: 0,
     position_basis: 'none',
-    sentiment: negativeAbsence
+    sentiment: negativeAbsence || negativeMention
       ? 'negative'
       : brandMentioned
         ? 'neutral'

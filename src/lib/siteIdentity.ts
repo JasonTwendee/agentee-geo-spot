@@ -115,6 +115,8 @@ export function buildFallbackSiteIdentity(params: {
   return {
     brand_name: brandName,
     brand_aliases: deriveAliasesFromBrand(brandName, websiteUrl),
+    brand_domains: [],
+    owned_products: [],
     market: detectMarketFromText(siteContext, websiteUrl),
     industry: '',
     business_type: inferBusinessType({ text: `${siteContext} ${firstTitle}`, url: websiteUrl }),

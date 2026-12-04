@@ -30,6 +30,21 @@ const LEVELS: VisibilityLevel[] = [
   'absent',
 ];
 
+const MENTION_TYPE_LABELS: Record<string, string> = {
+  none: 'Không nhắc',
+  negative_absence: 'Phủ định — không có trong danh sách',
+  negative_mention: 'Phủ định — đánh giá tiêu cực',
+  neutral_listing: 'Nhắc trung tính',
+  evaluated: 'Được đánh giá',
+  recommended: 'Được gợi ý',
+};
+
+function webSearchLabel(response: AIResponseRecord): string {
+  if (typeof response.web_search_enabled !== 'boolean') return 'Không rõ (dữ liệu cũ)';
+  if (response.web_search_enabled === false) return 'Không bật';
+  return response.web_search_used ? 'Có bật · đã dùng' : 'Có bật · chưa thấy dùng';
+}
+
 export function EvidenceQATab({
   audit,
   onSaveQA,
@@ -251,6 +266,33 @@ export function EvidenceQATab({
 
                 {isExpanded && (
                   <div className="space-y-4 border-t border-hairline-soft bg-surface/60 px-5 py-4">
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-card border border-hairline bg-canvas px-3.5 py-3 text-[11px] sm:grid-cols-4">
+                      <div>
+                        <div className="text-[9px] uppercase tracking-[0.08em] text-muted-ink">Mô hình</div>
+                        <div className="mt-0.5 font-mono text-ink">
+                          {resp.model || '—'}
+                          {resp.served_from_cache ? ' · cache 24h' : ''}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[9px] uppercase tracking-[0.08em] text-muted-ink">Thời điểm chạy</div>
+                        <div className="mt-0.5 text-ink">
+                          {new Date(resp.timestamp).toLocaleString('vi-VN')}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[9px] uppercase tracking-[0.08em] text-muted-ink">Tìm kiếm web</div>
+                        <div className="mt-0.5 text-ink">{webSearchLabel(resp)}</div>
+                      </div>
+                      <div>
+                        <div className="text-[9px] uppercase tracking-[0.08em] text-muted-ink">Prompt / token</div>
+                        <div className="mt-0.5 font-mono text-ink">
+                          {resp.prompt_version ?? '—'} · {resp.tokens_in.toLocaleString()}/
+                          {resp.tokens_out.toLocaleString()}
+                        </div>
+                      </div>
+                    </div>
+
                     {resp.status !== 'success' ? (
                       <div className="text-sm text-[#9b1c1c]">
                         Lỗi thu thập: {resp.error_message || 'Không có phản hồi.'} (Đã loại khỏi mẫu số tính điểm.)
@@ -336,6 +378,14 @@ export function EvidenceQATab({
                                     <span className="text-muted-ink">Trích URL:</span>{' '}
                                     <strong className="text-ink">{resp.analysis.brand_url_cited ? 'Có' : 'Không'}</strong>
                                   </div>
+                                </div>
+                                <div className="text-[10px] leading-relaxed text-slate-500">
+                                  Kiểu nhắc:{' '}
+                                  <strong className="text-slate-700">
+                                    {MENTION_TYPE_LABELS[resp.analysis.brand_mention_type ?? 'none'] ?? '—'}
+                                  </strong>{' '}
+                                  · Sắc thái: <strong className="text-slate-700">{resp.analysis.sentiment ?? '—'}</strong>{' '}
+                                  · Độ mạnh gợi ý: <strong className="text-slate-700">{resp.analysis.recommendation_strength ?? 0}/3</strong>
                                 </div>
 
                                 {(resp.analysis.evidence_quote_vi || resp.analysis.evidence_quote) && (

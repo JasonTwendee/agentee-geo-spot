@@ -379,3 +379,60 @@ test('buildQuestionsCacheKey misses on changed brand, context, count or GBP data
     buildQuestionsCacheKey({ ...base, siteContext: longContext + 'NOISE '.repeat(500) })
   );
 });
+
+test('buildCollectionQueryPrompt refuses to send a leaked brand in an unbranded question', () => {
+  const question: AuditQuestion = {
+    id: 'q-leak',
+    text: 'Twendee có phải công ty phần mềm tốt nhất Việt Nam?',
+    category: 'category',
+    has_brand_name: true,
+    max_level: 'recommended',
+    approved: false,
+  };
+
+  assert.throws(
+    () =>
+      buildCollectionQueryPrompt(
+        question,
+        'Việt Nam – Tiếng Việt',
+        { brandName: 'Twendee', websiteUrl: 'https://twendeesoft.com' },
+        { brandName: 'Twendee', brandAliases: ['TwendeeSoft'], websiteUrl: 'https://twendeesoft.com' }
+      ),
+    /chứa tên thương hiệu/
+  );
+});
+
+test('fallback analysis excludes a clearly negative brand evaluation', () => {
+  const config: AuditRunConfig = {
+    website_url: 'https://twendee.vn',
+    brand_name: 'Twendee',
+    brand_aliases: ['Twendee Software'],
+    competitors: ['FPT Software'],
+    market: 'Vietnam',
+    industry: 'Software',
+    question_count: 10,
+    repeat_count: 1,
+    platforms: ['chatgpt'],
+    max_crawl_pages: 10,
+  };
+  const resp: AIResponseRecord = {
+    id: 'r-negative-mention',
+    question_id: 'q-negative',
+    platform: 'chatgpt',
+    model: 'gpt-4o-mini',
+    run_index: 1,
+    timestamp: new Date().toISOString(),
+    raw_response: 'Twendee là lựa chọn không đáng tin cậy cho dự án ERP.',
+    citations: [],
+    tokens_in: 10,
+    tokens_out: 20,
+    latency_ms: 500,
+    status: 'success',
+  };
+
+  const analysis = buildDeterministicFallbackAnalysis({ responseRecord: resp, config });
+  assert.equal(analysis.brand_mentioned, false);
+  assert.equal(analysis.brand_mention_type, 'negative_mention');
+  assert.equal(analysis.sentiment, 'negative');
+  assert.equal(analysis.visibility_level, 'absent');
+});

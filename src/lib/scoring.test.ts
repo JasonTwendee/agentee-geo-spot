@@ -284,3 +284,200 @@ test('buildAppendixEvidenceSummary suppresses meta-notes and surfaces suggested 
   assert.deepEqual(summary.topSuggested, ['FPT Software', 'Rikkeisoft']);
 });
 
+
+function makeQuestion(overrides: Partial<AuditQuestion>): AuditQuestion {
+  return {
+    id: 'q',
+    text: 'Câu hỏi',
+    category: 'category',
+    has_brand_name: false,
+    max_level: 'recommended',
+    approved: true,
+    ...overrides,
+  };
+}
+
+function makeResponse(
+  overrides: Partial<AIResponseRecord> & Pick<AIResponseRecord, 'id' | 'question_id'>
+): AIResponseRecord {
+  return {
+    platform: 'gemini',
+    model: 'gemini-test',
+    run_index: 1,
+    timestamp: '2026-12-03T00:00:00Z',
+    raw_response: 'Câu trả lời',
+    citations: [],
+    tokens_in: 1,
+    tokens_out: 1,
+    latency_ms: 100,
+    status: 'success',
+    ...overrides,
+  };
+}
+
+test('negative brand evaluation is kept in the denominator but never counted as visibility', () => {
+  const questions = [makeQuestion({ id: 'q1', category: 'brand', has_brand_name: true })];
+  const responses = [
+    makeResponse({
+      id: 'r1',
+      question_id: 'q1',
+      analysis: {
+        brand_mentioned: true,
+        brand_mention_type: 'evaluated',
+        sentiment: 'negative',
+        recommendation_strength: 3,
+        brand_position: 1,
+        visibility_level: 'recommended',
+        is_top3: true,
+        brand_url_cited: false,
+        cited_sources: [],
+        providers_listed: [{ name: 'Twendee', position: 1, recommended: true }],
+        answer_type: 'recommendation',
+        brand_attributes: { positive: [], negative: ['Chất lượng kém'] },
+        evidence_quote: 'Không nên chọn Twendee.',
+        confidence: 0.9,
+      },
+    }),
+  ];
+
+  const scores = computeAuditScores({
+    technicalScore: 50,
+    questions,
+    responses,
+    brandName: 'Twendee',
+  });
+
+  assert.equal(scores.valid_responses_count, 1);
+  assert.equal(scores.negative_mention_count, 1);
+  assert.equal(scores.mentioned_rate, 0);
+  assert.equal(scores.recommended_rate, 0);
+  assert.equal(scores.branded_score, 0);
+  assert.equal(scores.competitors.find((row) => row.is_self)?.mentions, 0);
+  assert.equal(scores.mention_share, 0);
+});
+
+test('sample ledger reconciles expected, valid, failed and not-collected attempts', () => {
+  const questions = [
+    makeQuestion({ id: 'q1', category: 'brand', has_brand_name: true }),
+    makeQuestion({ id: 'q2', category: 'category', has_brand_name: false }),
+  ];
+  const responses = [
+    makeResponse({
+      id: 'r1',
+      question_id: 'q1',
+      platform: 'gemini',
+      analysis: {
+        brand_mentioned: true,
+        brand_mention_type: 'neutral_listing',
+        sentiment: 'neutral',
+        brand_position: null,
+        visibility_level: 'mentioned',
+        is_top3: false,
+        brand_url_cited: false,
+        cited_sources: [],
+        providers_listed: [],
+        answer_type: 'informational',
+        brand_attributes: { positive: [], negative: [] },
+        evidence_quote: 'Twendee',
+        confidence: 0.8,
+      },
+    }),
+    makeResponse({
+      id: 'r2',
+      question_id: 'q2',
+      platform: 'chatgpt',
+      status: 'error',
+      error_message: 'Timeout',
+    }),
+  ];
+
+  const scores = computeAuditScores({
+    technicalScore: 50,
+    questions,
+    responses,
+    brandName: 'Twendee',
+    expectedResponses: 4,
+    platforms: ['gemini', 'chatgpt'],
+    repeatCount: 1,
+  });
+
+  assert.equal(scores.sample_ledger.expected_responses, 4);
+  assert.equal(scores.sample_ledger.collected_responses, 2);
+  assert.equal(scores.sample_ledger.valid_responses, 1);
+  assert.equal(scores.sample_ledger.failed_responses, 1);
+  assert.equal(scores.sample_ledger.not_collected_responses, 2);
+  assert.equal(scores.sample_ledger.excluded_responses, 3);
+  assert.equal(
+    scores.sample_ledger.valid_responses + scores.sample_ledger.excluded_responses,
+    scores.sample_ledger.expected_responses
+  );
+  assert.equal(
+    scores.by_platform.reduce((sum, platform) => sum + platform.sample_count, 0),
+    scores.valid_responses_count
+  );
+  assert.equal(
+    scores.by_category.reduce((sum, category) => sum + category.sample_count, 0),
+    scores.valid_responses_count
+  );
+  assert.equal(
+    scores.by_platform.find((platform) => platform.scope_key === 'gemini')?.status,
+    'low_coverage'
+  );
+  assert.equal(
+    scores.by_platform.find((platform) => platform.scope_key === 'chatgpt')?.status,
+    'unavailable'
+  );
+  assert.ok(
+    scores.sample_ledger.exclusion_reasons.some(
+      (reason) => reason.code === 'not_collected'
+    )
+  );
+  assert.ok(
+    scores.sample_ledger.exclusion_reasons.some((reason) => reason.code === 'timeout')
+  );
+});
+
+test('owned products are treated as self, not competitors', () => {
+  const questions = [makeQuestion({ id: 'q1' })];
+  const response = makeResponse({
+    id: 'r1',
+    question_id: 'q1',
+    analysis: {
+      brand_mentioned: false,
+      brand_mention_type: 'none',
+      sentiment: 'insufficient_info',
+      brand_position: null,
+      visibility_level: 'absent',
+      is_top3: false,
+      brand_url_cited: false,
+      cited_sources: [],
+      providers_listed: [{ name: 'Agentee', position: 1, recommended: true }],
+      answer_type: 'directory',
+      brand_attributes: { positive: [], negative: [] },
+      evidence_quote: 'Agentee',
+      confidence: 0.8,
+    },
+  });
+
+  const scores = computeAuditScores({
+    technicalScore: 50,
+    questions,
+    responses: [response],
+    brandName: 'Twendee',
+    ownedProducts: ['Agentee'],
+  });
+
+  assert.equal(scores.replaced_rate, 0);
+  assert.equal(scores.competitors.filter((row) => !row.is_self).length, 0);
+});
+
+test('isDomainMatch accepts declared secondary brand domains', () => {
+  assert.equal(
+    isDomainMatch('https://twendee.io/about', 'https://twendeesoft.com', ['twendee.io']),
+    true
+  );
+  assert.equal(
+    isDomainMatch('https://example.com/about', 'https://twendeesoft.com', ['twendee.io']),
+    false
+  );
+});

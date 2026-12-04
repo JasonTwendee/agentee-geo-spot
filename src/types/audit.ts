@@ -46,6 +46,7 @@ export type VisibilityLevel =
 export type BrandMentionType =
   | 'none'
   | 'negative_absence'
+  | 'negative_mention'
   | 'neutral_listing'
   | 'evaluated'
   | 'recommended';
@@ -209,8 +210,18 @@ export interface AIResponseRecord {
   tokens_out: number;
   cache_read_tokens?: number;
   cache_write_tokens?: number;
-  /** Anthropic web-search requests reported in usage, when available. */
+  /** Web-search tool was requested for this call. */
+  web_search_enabled?: boolean;
+  /** The provider actually performed at least one web search, when observable. */
+  web_search_used?: boolean;
+  /** Web-search requests reported in usage, when available. */
   web_search_count?: number;
+  /** Prompt/version contract used to collect this answer. */
+  prompt_version?: string;
+  /** Market language sent to the provider. */
+  language?: string;
+  /** True when the answer was reused from the 24h response cache. */
+  served_from_cache?: boolean;
   /** Provider-reported total cost (OpenRouter/DataForSEO), when available. */
   provider_cost_usd?: number;
   latency_ms: number;
@@ -219,12 +230,27 @@ export interface AIResponseRecord {
   analysis?: ResponseAnalysis;
 }
 
+export type PlatformCoverageStatus = 'ok' | 'low_coverage' | 'unavailable';
+
 export interface ScopeScore {
   scope_key: string;
   label: string;
   score: number;
   sample_count: number;
   ci_margin: number;
+  /** Unique questions represented in this scope. */
+  question_count?: number;
+  /** Base attempts expected for this scope (before retries). */
+  expected_count?: number;
+  collected_count?: number;
+  failed_count?: number;
+  coverage_pct?: number;
+  status?: PlatformCoverageStatus;
+  failure_reasons?: string[];
+  models?: string[];
+  web_search_enabled_count?: number;
+  web_search_used_count?: number;
+  web_search_unknown_count?: number;
   mentioned_rate?: number;
   recommended_rate?: number;
   top3_rate?: number;
@@ -264,6 +290,11 @@ export interface PlatformTelemetry {
   tokens_in: number;
   tokens_out: number;
   avg_latency_ms: number;
+  web_search_enabled_calls?: number;
+  web_search_used_calls?: number;
+  web_search_unknown_calls?: number;
+  failure_reasons?: string[];
+  models?: string[];
 }
 
 export interface QAAgreementMetrics {
@@ -271,6 +302,49 @@ export interface QAAgreementMetrics {
   brand_mentioned_agreement: number | null;
   is_top3_agreement: number | null;
   visibility_level_agreement: number | null;
+}
+
+export interface SampleExclusionReason {
+  code: string;
+  label: string;
+  count: number;
+  platforms: Partial<Record<AIPlatform, number>>;
+}
+
+export interface PlatformSampleLedger {
+  platform: AIPlatform;
+  expected_count: number;
+  collected_count: number;
+  valid_count: number;
+  failed_count: number;
+  coverage_pct: number;
+  status: PlatformCoverageStatus;
+  failure_reasons: string[];
+  models: string[];
+  web_search_enabled_count: number;
+  web_search_used_count: number;
+  web_search_unknown_count: number;
+}
+
+export interface SampleLedger {
+  /** Base attempts expected from approved questions × repeats × platforms. */
+  expected_responses: number;
+  /** Base attempts with a stored response record (success or error). */
+  collected_responses: number;
+  /** Base responses successfully analyzed and included in the denominator. */
+  valid_responses: number;
+  /** Expected minus valid (failed + not collected + unmatched). */
+  excluded_responses: number;
+  failed_responses: number;
+  not_collected_responses: number;
+  unmatched_responses: number;
+  retry_responses: number;
+  negative_mention_count: number;
+  question_count: number;
+  branded_question_count: number;
+  unbranded_question_count: number;
+  platforms: PlatformSampleLedger[];
+  exclusion_reasons: SampleExclusionReason[];
 }
 
 export interface AuditScores {
@@ -295,6 +369,16 @@ export interface AuditScores {
   unbranded_mentioned_rate?: number;
   branded_recommended_rate?: number;
   unbranded_recommended_rate?: number;
+  unbranded_top3_rate?: number;
+  unbranded_top5_rate?: number;
+  unbranded_top10_rate?: number;
+  unbranded_cited_rate?: number;
+  unbranded_replaced_rate?: number;
+  branded_top3_rate?: number;
+  branded_top5_rate?: number;
+  branded_top10_rate?: number;
+  branded_cited_rate?: number;
+  branded_replaced_rate?: number;
   mentioned_rate: number;
   recommended_rate: number;
   top3_rate: number;
@@ -304,6 +388,10 @@ export interface AuditScores {
   replaced_rate: number;
   valid_responses_count: number;
   missing_responses_count: number;
+  scored_question_count: number;
+  negative_mention_count: number;
+  formula_version: string;
+  sample_ledger: SampleLedger;
   by_platform: ScopeScore[];
   by_category: ScopeScore[];
   competitors: CompetitorSummary[];
@@ -359,6 +447,10 @@ export interface AuditRunConfig {
   website_url: string;
   brand_name: string;
   brand_aliases: string[];
+  /** Secondary owned domains (for citation/domain matching). */
+  brand_domains?: string[];
+  /** Sub-brands or products that belong to the audited brand, not competitors. */
+  owned_products?: string[];
   competitors: string[];
   market: string;
   industry: string;
@@ -378,11 +470,17 @@ export interface NewAuditInput {
   website_url: string;
   audit_level: AuditLevel;
   platforms: AIPlatform[];
+  brand_name?: string;
+  brand_aliases?: string[];
+  brand_domains?: string[];
+  owned_products?: string[];
 }
 
 export interface DetectedSiteIdentity {
   brand_name: string;
   brand_aliases: string[];
+  brand_domains?: string[];
+  owned_products?: string[];
   market: string;
   industry: string;
   business_type?: BusinessType;

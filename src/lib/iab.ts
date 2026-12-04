@@ -55,6 +55,7 @@ export interface IabMetrics {
 export interface IabMeasurementGrade {
   level: 'Exploratory' | 'Directional';
   uniqueQueries: number;
+  measuredQueries: number;
   repeats: number;
   intents: number;
   platforms: number;
@@ -178,6 +179,10 @@ export function buildIabMetrics(audit: IabAuditInput, brand?: Pick<BrandGroup, '
 
 export function iabMeasurementGrade(audit: IabAuditInput): IabMeasurementGrade {
   const approved = audit.questions.filter((question) => question.approved);
+  const respondedQuestionIds = new Set(audit.responses.map((response) => response.question_id));
+  const measuredQueries = approved.filter((question) =>
+    respondedQuestionIds.has(question.id)
+  ).length;
   const uniqueQueries = approved.length;
   const repeats = audit.config.repeat_count;
   const baseRepeat = Math.max(1, repeats || 1);
@@ -222,5 +227,14 @@ export function iabMeasurementGrade(audit: IabAuditInput): IabMeasurementGrade {
     'Chưa đạt mức đủ tin cậy để ra quyết định: cần đo hàng tuần, đa nền tảng, kiểm chứng ngoài và theo dõi thay đổi của mô hình.'
   );
 
-  return { level, uniqueQueries, repeats, intents, platforms, selectiveRetry, reasons };
+  return {
+    level,
+    uniqueQueries,
+    measuredQueries,
+    repeats,
+    intents,
+    platforms,
+    selectiveRetry,
+    reasons,
+  };
 }
