@@ -607,9 +607,6 @@ export async function crawlAndAuditWebsite(params: {
         brandAliases,
         websiteUrl: baseOrigin,
         market,
-        text: evalPages
-          .map((page) => `${page.title} ${page.metaDescription} ${page.bodyTextSnippet}`)
-          .join(' '),
       });
   const reviewProfiles = reviewProfileResult.profiles;
   const allSchemas = new Set(evalPages.flatMap((p) => p.schemaTypes));
