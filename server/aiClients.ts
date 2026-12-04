@@ -11,6 +11,7 @@ import {
   validateQuestionBrandScope,
 } from '../src/lib/brandLeak.ts';
 import { getBusinessTypeGuidance, normalizeBusinessType } from '../src/lib/businessType.ts';
+import { sanitizeOwnedProductNames } from '../src/lib/siteIdentity.ts';
 import { plainTechReason } from '../src/lib/techCopy.ts';
 import type {
   AIPlatform,
@@ -689,7 +690,9 @@ Chỉ trả về JSON đúng schema, không giải thích thêm.`;
     brand_name: brandName,
     brand_aliases: aliases,
     brand_domains: readStringList(parsed?.brand_domains, 8),
-    owned_products: readStringList(parsed?.owned_products, 12),
+    owned_products: sanitizeOwnedProductNames(
+      readStringList(parsed?.owned_products, 12)
+    ),
     market: parsed?.market?.trim() || '',
     industry: parsed?.industry?.trim() || '',
     business_type: parsed?.business_type

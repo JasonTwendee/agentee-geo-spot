@@ -37,6 +37,29 @@ function hostLabel(rawUrl: string): string {
   }
 }
 
+const GENERIC_PRODUCT_DESCRIPTOR =
+  /\b(?:solutions?|systems?|services?|software|development|workflows?|automation|platform|consulting|outsourcing|integration|analytics)\b/i;
+const GENERIC_PRODUCT_EXACT =
+  /^(?:ai|erp|crm|saas|paas|cloud|data|automation|software|platform|agent|agents)$/i;
+
+/**
+ * The identity model sometimes returns service categories ("AI Agent
+ * solutions", "ERP systems") as owned products. Treating those as brand names
+ * would make every unbranded question look like a brand leak, so keep only
+ * product-like proper names.
+ */
+export function sanitizeOwnedProductNames(values: string[]): string[] {
+  return Array.from(
+    new Set(
+      values
+        .map((value) => value.replace(/\s+/g, ' ').trim())
+        .filter((value) => value.length >= 2 && value.length <= 80)
+        .filter((value) => !GENERIC_PRODUCT_EXACT.test(value))
+        .filter((value) => !GENERIC_PRODUCT_DESCRIPTOR.test(value))
+    )
+  );
+}
+
 export function deriveBrandFromUrl(rawUrl: string): string {
   const label = hostLabel(rawUrl);
   return label ? titleCase(label) : 'Website';

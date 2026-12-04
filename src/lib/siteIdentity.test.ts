@@ -5,6 +5,7 @@ import {
   deriveAliasesFromBrand,
   deriveBrandFromUrl,
   detectMarketFromText,
+  sanitizeOwnedProductNames,
 } from './siteIdentity';
 
 test('derives a readable brand from the domain when no title is available', () => {
@@ -40,4 +41,18 @@ test('prefers the site title over the domain for brand detection', () => {
   assert.ok(identity.brand_aliases.includes('Twendee'));
   assert.equal(identity.market, 'Việt Nam – Tiếng Việt');
   assert.equal(identity.source, 'heuristic');
+});
+
+test('keeps product proper names and drops service categories from owned products', () => {
+  assert.deepEqual(
+    sanitizeOwnedProductNames([
+      'Agentee',
+      'AI Agent solutions',
+      'ERP systems',
+      'Custom software development',
+      'Automation workflows',
+      'Twendee Cloud',
+    ]),
+    ['Agentee', 'Twendee Cloud']
+  );
 });
