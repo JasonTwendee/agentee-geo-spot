@@ -10,7 +10,7 @@ export const NAV_ITEMS = [
   { href: '#cach-hoat-dong', label: 'Cách hoạt động' },
   { href: '#quyen-loi', label: 'Quyền lợi' },
   { href: '#bao-cao', label: 'Báo cáo' },
-  { href: '#ve-chung-toi', label: 'Về chúng tôi' },
+  { href: '#dich-vu', label: 'Dịch vụ' },
 ] as const;
 
 export const PROBLEMS = [
@@ -87,36 +87,29 @@ export const BENEFITS = [
   },
 ] as const;
 
-export const PERSONAS = [
+/**
+ * Nội dung tạm cho 4 giải pháp AI. Anh Thắng sẽ gửi thông tin chính thức.
+ */
+export const SERVICES = [
   {
-    id: 'agency',
-    title: 'Agency marketing',
-    subtitle: 'Theo dõi nhiều khách hàng ở cùng một nơi',
-    bullets: [
-      'Xuất báo cáo mang thương hiệu agency',
-      'Có dữ liệu để tư vấn và bán dịch vụ GEO',
-      'So sánh tiến bộ giữa các lần đo',
-    ],
+    id: 'assistant',
+    title: 'Trợ lý AI & Chatbot',
+    body: 'Trả lời khách hàng 24/7 bằng dữ liệu riêng của doanh nghiệp, giảm tải cho đội vận hành.',
   },
   {
-    id: 'marketing',
-    title: 'Phòng marketing',
-    subtitle: 'Đo thương hiệu của mình và đối thủ',
-    bullets: [
-      'Biết nội dung nào cần làm trước',
-      'Theo dõi hiệu quả sau mỗi chiến dịch',
-      'Báo cáo kết quả rõ ràng lên ban lãnh đạo',
-    ],
+    id: 'automation',
+    title: 'Tự động hóa quy trình',
+    body: 'Nối các bước xử lý thủ công thành một luồng tự động, giảm sai sót và thời gian chờ.',
   },
   {
-    id: 'sme',
-    title: 'Doanh nghiệp nhỏ, OPC',
-    subtitle: 'Không cần đội IT vẫn bắt đầu được',
-    bullets: [
-      'Biết AI có nhắc tới mình không',
-      'Hiểu vì sao khách chọn đối thủ',
-      'Bắt đầu từ việc có tác động nhất',
-    ],
+    id: 'analytics',
+    title: 'Phân tích dữ liệu & dự báo',
+    body: 'Biến dữ liệu vận hành thành tín hiệu rõ ràng để đội ngũ ra quyết định nhanh hơn.',
+  },
+  {
+    id: 'integration',
+    title: 'Tích hợp AI vào sản phẩm',
+    body: 'Đưa AI vào phần mềm, website hoặc công cụ nội bộ mà doanh nghiệp đang dùng.',
   },
 ] as const;
 

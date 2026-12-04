@@ -11,7 +11,6 @@ import {
   ArrowRight,
   BarChart3,
   Bot,
-  Building2,
   Check,
   ChevronDown,
   FileText,
@@ -28,9 +27,9 @@ import {
   Sparkles,
   Target,
   TrendingUp,
-  Users,
   Wrench,
   X,
+  Zap,
   type LucideIcon,
 } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
@@ -40,8 +39,8 @@ import {
   CONTACT,
   FAQS,
   NAV_ITEMS,
-  PERSONAS,
   PROBLEMS,
+  SERVICES,
   STEPS,
   TEAM,
   VALUES,
@@ -134,7 +133,7 @@ const TRUST_ITEMS = [
 
 function TrustStrip() {
   return (
-    <div className="border-b border-hairline bg-canvas">
+    <div className="landing-warm border-b border-hairline">
       <div className="mx-auto grid w-full max-w-6xl grid-cols-2 gap-x-5 gap-y-3 px-5 py-4 sm:px-8 lg:grid-cols-4">
         {TRUST_ITEMS.map((item) => (
           <div key={item} className="flex items-center gap-2 text-[11px] font-semibold leading-5 text-slate-ink">
@@ -205,10 +204,11 @@ const BENEFIT_ICONS: Record<string, LucideIcon> = {
   monitor: LineChart,
 };
 
-const PERSONA_ICONS: Record<string, LucideIcon> = {
-  agency: Users,
-  marketing: Building2,
-  sme: Sparkles,
+const SERVICE_ICONS: Record<string, LucideIcon> = {
+  assistant: Bot,
+  automation: Zap,
+  analytics: BarChart3,
+  integration: Layers,
 };
 
 const REPORT_TABS = [
@@ -773,7 +773,7 @@ function ProblemSection() {
   return (
     <section
       id="van-de"
-      className="landing-dotted landing-section relative overflow-hidden bg-canvas py-20 sm:py-24"
+      className="landing-dotted landing-section landing-warm relative overflow-hidden py-20 sm:py-24"
       aria-labelledby="van-de-title"
     >
       <div
@@ -900,7 +900,7 @@ function Benefits() {
   return (
     <section
       id="quyen-loi"
-      className="landing-dotted landing-section relative overflow-hidden bg-canvas py-20 sm:py-24"
+      className="landing-dotted landing-section landing-warm relative overflow-hidden py-20 sm:py-24"
       aria-labelledby="quyen-loi-title"
     >
       <div
@@ -1221,7 +1221,7 @@ function ReportShowcase() {
 function CaseStudy() {
   return (
     <section
-      className="landing-section relative overflow-hidden bg-canvas py-20 sm:py-24"
+      className="landing-section landing-warm relative overflow-hidden py-20 sm:py-24"
       aria-labelledby="cau-chuyen-title"
     >
       <div
@@ -1278,44 +1278,58 @@ function CaseStudy() {
   );
 }
 
-function Personas() {
+function Services() {
   return (
-    <section className="landing-section bg-surface py-20 sm:py-24" aria-labelledby="danh-cho-ai-title">
+    <section id="dich-vu" className="landing-section bg-surface py-20 sm:py-24" aria-labelledby="dich-vu-title">
       <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
         <Reveal className="max-w-2xl">
-          <SectionLabel>Dành cho ai</SectionLabel>
+          <SectionLabel>Dịch vụ</SectionLabel>
           <h2
-            id="danh-cho-ai-title"
+            id="dich-vu-title"
             className="mt-4 text-3xl font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[40px]"
           >
-            Một công cụ, ba cách dùng.
+            Các giải pháp AI của Twendee.
           </h2>
+          <p className="mt-5 text-sm leading-7 text-slate-ink">
+            Từ trợ lý ảo đến tự động hóa quy trình, chúng tôi xây giải pháp AI theo cách doanh nghiệp
+            đang vận hành.
+          </p>
         </Reveal>
 
-        <div className="mt-10 grid gap-4 lg:grid-cols-3">
-          {PERSONAS.map((persona, index) => {
-            const Icon = PERSONA_ICONS[persona.id] ?? Users;
+        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {SERVICES.map((service, index) => {
+            const Icon = SERVICE_ICONS[service.id] ?? Sparkles;
             return (
-              <Reveal key={persona.id} className="h-full" delay={index * 70}>
+              <Reveal key={service.id} className="h-full" delay={index * 70}>
                 <article className="flex h-full flex-col rounded-[22px] border border-hairline-soft bg-canvas p-6">
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand">
                     <Icon className="h-5 w-5" aria-hidden="true" />
                   </div>
-                  <h3 className="mt-5 text-lg font-semibold tracking-tight text-ink">{persona.title}</h3>
-                  <p className="mt-1 text-[12px] font-semibold text-brand">{persona.subtitle}</p>
-                  <ul className="mt-4 space-y-2.5 text-[13px] leading-6 text-slate-ink">
-                    {persona.bullets.map((bullet) => (
-                      <li key={bullet} className="flex items-start gap-2">
-                        <Check className="mt-1 h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />
-                        {bullet}
-                      </li>
-                    ))}
-                  </ul>
+                  <h3 className="mt-5 text-lg font-semibold tracking-tight text-ink">{service.title}</h3>
+                  <p className="mt-3 text-[13px] leading-6 text-slate-ink">{service.body}</p>
+                  <a
+                    href={`mailto:${CONTACT.email}`}
+                    className="mt-auto inline-flex items-center gap-1.5 pt-5 text-[11px] font-semibold text-brand hover:underline"
+                  >
+                    Tìm hiểu thêm
+                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </a>
                 </article>
               </Reveal>
             );
           })}
         </div>
+
+        <Reveal className="mt-8 flex flex-wrap items-center gap-3" delay={120}>
+          <p className="text-[13px] text-slate-ink">Chưa biết giải pháp nào phù hợp?</p>
+          <a
+            href={`mailto:${CONTACT.email}`}
+            className="inline-flex items-center gap-2 text-[13px] font-semibold text-brand hover:underline"
+          >
+            Trao đổi với Twendee
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
+        </Reveal>
       </div>
     </section>
   );
@@ -1431,7 +1445,7 @@ function AboutUs() {
 
 function Faq() {
   return (
-    <section className="landing-section bg-canvas py-20 sm:py-24" aria-labelledby="faq-title">
+    <section className="landing-section landing-warm py-20 sm:py-24" aria-labelledby="faq-title">
       <div className="mx-auto grid w-full max-w-6xl gap-10 px-5 sm:px-8 lg:grid-cols-[0.7fr_1.3fr] lg:gap-16">
         <Reveal>
           <SectionLabel>Hỏi đáp</SectionLabel>
@@ -1475,7 +1489,7 @@ function Faq() {
 
 function FinalCta() {
   return (
-    <section id="lien-he" className="landing-section bg-canvas pb-20 sm:pb-24" aria-labelledby="lien-he-title">
+    <section id="lien-he" className="landing-section landing-warm pb-20 sm:pb-24" aria-labelledby="lien-he-title">
       <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
         <Reveal className="relative overflow-hidden rounded-[28px] bg-brand-yellow px-6 py-10 sm:px-10 sm:py-12 lg:px-14">
           <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full border border-ink/10" aria-hidden="true" />
@@ -1540,6 +1554,9 @@ function Footer() {
                 {item.label}
               </a>
             ))}
+            <a href="#ve-chung-toi" className="text-[12px] font-medium text-slate-ink hover:text-brand">
+              Về chúng tôi
+            </a>
           </div>
         </div>
 
@@ -1594,7 +1611,7 @@ export default function LandingPage() {
         <Benefits />
         <ReportShowcase />
         <CaseStudy />
-        <Personas />
+        <Services />
         <AboutUs />
         <Faq />
         <FinalCta />
