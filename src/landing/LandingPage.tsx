@@ -11,6 +11,7 @@ import {
   ArrowRight,
   BarChart3,
   Bot,
+  Briefcase,
   Check,
   ChevronDown,
   FileText,
@@ -22,14 +23,15 @@ import {
   MapPin,
   Menu,
   MessageSquare,
+  Network,
   Search,
   ShieldCheck,
   Sparkles,
   Target,
   TrendingUp,
+  Users,
   Wrench,
   X,
-  Zap,
   type LucideIcon,
 } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
@@ -40,7 +42,8 @@ import {
   FAQS,
   NAV_ITEMS,
   PROBLEMS,
-  SERVICES,
+  PRODUCTS,
+  PRODUCT_ECOSYSTEM_URL,
   STEPS,
   TEAM,
   VALUES,
@@ -201,11 +204,11 @@ const BENEFIT_ICONS: Record<string, LucideIcon> = {
   monitor: LineChart,
 };
 
-const SERVICE_ICONS: Record<string, LucideIcon> = {
-  assistant: Bot,
-  automation: Zap,
-  analytics: BarChart3,
-  integration: Layers,
+const PRODUCT_ICONS: Record<string, LucideIcon> = {
+  business: Briefcase,
+  hire: Users,
+  connect: Network,
+  erp: Layers,
 };
 
 const REPORT_TABS = [
@@ -616,8 +619,31 @@ function StructuredData() {
           'Đo lường mức độ thương hiệu được nhắc tới và gợi ý trên các nền tảng AI, so sánh với đối thủ và đề xuất kế hoạch hành động.',
         inLanguage: 'vi-VN',
         publisher: { '@id': `${base}/#organization` },
-        featureList: SERVICES.map((service) => service.title),
+        featureList: [
+          'Đo mức độ hiển thị trên các nền tảng AI',
+          'So sánh thương hiệu với đối thủ',
+          'Kiểm tra kỹ thuật GEO của website',
+          'Kế hoạch hành động có bằng chứng',
+        ],
         screenshot: `${base}/og/geospot-cover.png`,
+      },
+      {
+        '@type': 'ItemList',
+        '@id': `${base}/#agentee-products`,
+        name: 'Hệ sinh thái sản phẩm AI Agentee',
+        itemListElement: PRODUCTS.map((product, index) => ({
+          '@type': 'ListItem',
+          position: index + 1,
+          item: {
+            '@type': 'SoftwareApplication',
+            name: product.title,
+            applicationCategory: 'BusinessApplication',
+            operatingSystem: 'Web',
+            url: product.url,
+            description: product.body,
+            publisher: { '@id': `${base}/#organization` },
+          },
+        })),
       },
       {
         '@type': 'FAQPage',
@@ -1367,40 +1393,46 @@ function CaseStudy() {
   );
 }
 
-function Services() {
+function Products() {
   return (
     <section id="dich-vu" className="landing-section bg-surface py-20 sm:py-24" aria-labelledby="dich-vu-title">
       <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
         <Reveal className="max-w-2xl">
-          <SectionLabel>Dịch vụ</SectionLabel>
+          <SectionLabel>Sản phẩm</SectionLabel>
           <h2
             id="dich-vu-title"
             className="mt-4 text-3xl font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[40px]"
           >
-            Các giải pháp AI của Twendee.
+            Hệ sinh thái sản phẩm AI của Agentee.
           </h2>
           <p className="mt-5 text-sm leading-7 text-slate-ink">
-            Từ trợ lý ảo đến tự động hóa quy trình, chúng tôi xây giải pháp AI theo cách doanh nghiệp
-            đang vận hành.
+            Bốn sản phẩm đang vận hành thực tế, cùng chạy trên nền tảng Agentee AI OS:
+            quản trị doanh nghiệp, tuyển dụng, kết nối sự kiện và quản lý dự án.
           </p>
         </Reveal>
 
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {SERVICES.map((service, index) => {
-            const Icon = SERVICE_ICONS[service.id] ?? Sparkles;
+          {PRODUCTS.map((product, index) => {
+            const Icon = PRODUCT_ICONS[product.id] ?? Sparkles;
             return (
-              <Reveal key={service.id} className="h-full" delay={index * 70}>
+              <Reveal key={product.id} className="h-full" delay={index * 70}>
                 <article className="flex h-full flex-col rounded-[22px] border border-hairline-soft bg-canvas p-6">
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand">
                     <Icon className="h-5 w-5" aria-hidden="true" />
                   </div>
-                  <h3 className="mt-5 text-lg font-semibold tracking-tight text-ink">{service.title}</h3>
-                  <p className="mt-3 text-[13px] leading-6 text-slate-ink">{service.body}</p>
+                  <div className="mt-5 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-ink">
+                    {product.category}
+                  </div>
+                  <h3 className="mt-2 text-lg font-semibold tracking-tight text-ink">{product.title}</h3>
+                  <p className="mt-1.5 text-[12px] font-semibold text-brand">{product.tagline}</p>
+                  <p className="mt-3 text-[13px] leading-6 text-slate-ink">{product.body}</p>
                   <a
-                    href={`mailto:${CONTACT.email}`}
+                    href={product.url}
+                    target="_blank"
+                    rel="noreferrer"
                     className="mt-auto inline-flex items-center gap-1.5 pt-5 text-[11px] font-semibold text-brand hover:underline"
                   >
-                    Tìm hiểu thêm
+                    Khám phá sản phẩm
                     <ArrowRight className="h-3 w-3" aria-hidden="true" />
                   </a>
                 </article>
@@ -1409,13 +1441,23 @@ function Services() {
           })}
         </div>
 
-        <Reveal className="mt-8 flex flex-wrap items-center gap-3" delay={120}>
-          <p className="text-[13px] text-slate-ink">Chưa biết giải pháp nào phù hợp?</p>
+        <Reveal className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-2" delay={120}>
+          <p className="text-[13px] text-slate-ink">Chưa biết sản phẩm nào phù hợp?</p>
           <a
             href={`mailto:${CONTACT.email}`}
             className="inline-flex items-center gap-2 text-[13px] font-semibold text-brand hover:underline"
           >
             Trao đổi với Twendee
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
+          <span className="text-hairline" aria-hidden="true">·</span>
+          <a
+            href={PRODUCT_ECOSYSTEM_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-2 text-[13px] font-semibold text-brand hover:underline"
+          >
+            Xem hệ sinh thái Agentee
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </a>
         </Reveal>
@@ -1701,7 +1743,7 @@ export default function LandingPage() {
         <Benefits />
         <ReportShowcase />
         <CaseStudy />
-        <Services />
+        <Products />
         <AboutUs />
         <Faq />
         <FinalCta />

@@ -10,7 +10,7 @@ export const NAV_ITEMS = [
   { href: '#cach-hoat-dong', label: 'Cách hoạt động' },
   { href: '#quyen-loi', label: 'Quyền lợi' },
   { href: '#bao-cao', label: 'Báo cáo' },
-  { href: '#dich-vu', label: 'Dịch vụ' },
+  { href: '#dich-vu', label: 'Sản phẩm' },
 ] as const;
 
 export const PROBLEMS = [
@@ -88,30 +88,45 @@ export const BENEFITS = [
 ] as const;
 
 /**
- * Nội dung tạm cho 4 giải pháp AI. Anh Thắng sẽ gửi thông tin chính thức.
+ * Hệ sinh thái sản phẩm Agentee. Nội dung lấy từ trang sản phẩm chính thức:
+ * https://www.agentee.digital/#products
  */
-export const SERVICES = [
+export const PRODUCTS = [
   {
-    id: 'assistant',
-    title: 'Trợ lý AI & Chatbot',
-    body: 'Trả lời khách hàng 24/7 bằng dữ liệu riêng của doanh nghiệp, giảm tải cho đội vận hành.',
+    id: 'business',
+    title: 'Agentee for Business Management',
+    tagline: 'Tự động hóa quy trình & vận hành doanh nghiệp',
+    category: 'Quản trị doanh nghiệp',
+    body: 'Giải pháp AI doanh nghiệp tự động hóa quy trình từ quản lý khách hàng, bán hàng, tạo đề xuất, lập kế hoạch dự án đến vận hành hằng ngày. Kết nối hệ thống hiện có và tinh gọn quy trình bằng AI agent.',
+    url: 'https://agentee.twendeelabs.ai',
   },
   {
-    id: 'automation',
-    title: 'Tự động hóa quy trình',
-    body: 'Nối các bước xử lý thủ công thành một luồng tự động, giảm sai sót và thời gian chờ.',
+    id: 'hire',
+    title: 'HireVision',
+    tagline: 'AI tuyển dụng',
+    category: 'Nhân sự & tuyển dụng',
+    body: 'Nền tảng tuyển dụng ứng dụng AI giúp doanh nghiệp tinh gọn quy trình tuyển dụng, phân tích CV, sàng lọc ứng viên và tìm đúng nhân tài nhanh hơn, giảm thao tác thủ công.',
+    url: 'https://agentee-hire.twendeelabs.ai',
   },
   {
-    id: 'analytics',
-    title: 'Phân tích dữ liệu & dự báo',
-    body: 'Biến dữ liệu vận hành thành tín hiệu rõ ràng để đội ngũ ra quyết định nhanh hơn.',
+    id: 'connect',
+    title: 'Agentee Connect',
+    tagline: 'Kết nối & ghép nối doanh nghiệp bằng AI',
+    category: 'Sự kiện & kết nối doanh nghiệp',
+    body: 'Nền tảng kết nối thông minh giúp người tham dự sự kiện tìm đúng kết nối, đối tác tiềm năng và tạo cơ hội hợp tác phù hợp bằng ghép nối AI.',
+    url: 'https://event.twendeelabs.ai',
   },
   {
-    id: 'integration',
-    title: 'Tích hợp AI vào sản phẩm',
-    body: 'Đưa AI vào phần mềm, website hoặc công cụ nội bộ mà doanh nghiệp đang dùng.',
+    id: 'erp',
+    title: 'Agentee ERP',
+    tagline: 'Quản lý dự án & công việc bằng AI',
+    category: 'Quản lý dự án & năng suất',
+    body: 'Nền tảng quản lý dự án ứng dụng AI giúp lập kế hoạch, quản lý công việc, phân bổ nguồn lực, theo dõi tiến độ và tự động hóa quy trình hằng ngày. Tăng cộng tác, hiệu suất và tiến độ bàn giao.',
+    url: 'https://core.twendeelabs.ai/',
   },
 ] as const;
+
+export const PRODUCT_ECOSYSTEM_URL = 'https://www.agentee.digital/#products';
 
 /**
  * Case study dùng báo cáo của Twendee Software, không dùng dữ liệu khách hàng.
