@@ -126,8 +126,6 @@ export const PRODUCTS = [
   },
 ] as const;
 
-export const PRODUCT_ECOSYSTEM_URL = 'https://www.agentee.digital/#products';
-
 /**
  * Case study dùng báo cáo của Twendee Software, không dùng dữ liệu khách hàng.
  */
@@ -144,51 +142,6 @@ export const CASE_STUDY = {
   insight:
     'Được nhắc tới trong 78% câu trả lời, nhưng chỉ được gợi ý trong 25.3%. Khoảng trống lớn nhất không phải là “có mặt”, mà là “được chọn”.',
 } as const;
-
-/**
- * Ảnh đội ngũ lấy từ trang About của Twendee Software.
- * Có thể thay ảnh tại public/team/*; nếu ảnh lỗi, landing hiển thị initials.
- */
-export const TEAM = [
-  {
-    name: 'Erik Le',
-    role: 'CEO',
-    bio: 'Định hướng sản phẩm và chiến lược. Tin rằng công nghệ phải đi vào vận hành thật.',
-    initials: 'EL',
-    photo: '/team/erik-le.png',
-    linkedin: 'https://www.linkedin.com/in/le-hoang-long-erik/',
-  },
-  {
-    name: 'Cris Le',
-    role: 'COO',
-    bio: 'Phụ trách vận hành và triển khai. Triển khai tốt bắt đầu từ việc hiểu doanh nghiệp vận hành thật.',
-    initials: 'CL',
-    photo: '/team/cris-le.png',
-    linkedin: 'https://www.linkedin.com/in/cris-twendee/',
-  },
-  {
-    name: 'Thomas Le',
-    role: 'Head of Innovation',
-    bio: 'Phụ trách đổi mới và AI. Kết nối dữ liệu, sản phẩm và cách doanh nghiệp ra quyết định.',
-    initials: 'TL',
-    photo: '/team/thomas-le.jpg',
-    linkedin: 'https://www.linkedin.com/in/ledevthang/',
-  },
-  {
-    name: 'Xavier Vu',
-    role: 'Delivery Manager',
-    bio: 'Điều phối triển khai và chất lượng. Đảm bảo tiến độ, phạm vi và kết quả bàn giao.',
-    initials: 'XV',
-    photo: '/team/xavier-vu.jpg',
-    linkedin: 'https://www.linkedin.com/in/duong-vu-thai-78a184251/',
-  },
-] as const;
-
-export const VALUES = [
-  'Số liệu phải kiểm chứng được, không phải cảm tính.',
-  'Không hứa những điều AI không thể đảm bảo.',
-  'Báo cáo phải chỉ ra việc cần làm.',
-] as const;
 
 export const FAQS = [
   {

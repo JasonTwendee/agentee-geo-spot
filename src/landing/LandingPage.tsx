@@ -18,7 +18,6 @@ import {
   Globe2,
   Layers,
   LineChart,
-  Linkedin,
   Mail,
   MapPin,
   Menu,
@@ -43,10 +42,7 @@ import {
   NAV_ITEMS,
   PROBLEMS,
   PRODUCTS,
-  PRODUCT_ECOSYSTEM_URL,
   STEPS,
-  TEAM,
-  VALUES,
 } from './content';
 
 // `/app` is protected by the server; anonymous visitors are redirected through
@@ -1441,134 +1437,17 @@ function Products() {
           })}
         </div>
 
-        <Reveal className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-2" delay={120}>
-          <p className="text-[13px] text-slate-ink">Chưa biết sản phẩm nào phù hợp?</p>
+        <Reveal className="mt-8" delay={120}>
           <a
-            href={`mailto:${CONTACT.email}`}
-            className="inline-flex items-center gap-2 text-[13px] font-semibold text-brand hover:underline"
-          >
-            Trao đổi với Twendee
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
-          <span className="text-hairline" aria-hidden="true">·</span>
-          <a
-            href={PRODUCT_ECOSYSTEM_URL}
+            href={CONTACT.website}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-2 text-[13px] font-semibold text-brand hover:underline"
+            className="inline-flex items-center gap-2 text-[12px] font-semibold text-brand hover:underline"
           >
-            Xem hệ sinh thái Agentee
+            Twendee Software
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </a>
         </Reveal>
-      </div>
-    </section>
-  );
-}
-
-function TeamPhoto({ member }: { member: (typeof TEAM)[number] }) {
-  const [failed, setFailed] = useState(false);
-
-  if (!member.photo || failed) {
-    return (
-      <div
-        className="flex aspect-[4/5] w-full items-center justify-center rounded-[18px] border border-white/10 bg-gradient-to-br from-brand-soft to-teal-light"
-        aria-hidden="true"
-      >
-        <span className="font-mono text-xl font-semibold tracking-[0.08em] text-brand sm:text-2xl">
-          {member.initials}
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={member.photo}
-      alt={`${member.name}, ${member.role}`}
-      loading="lazy"
-      onError={() => setFailed(true)}
-      className="aspect-[4/5] w-full rounded-[18px] object-cover object-top"
-    />
-  );
-}
-
-function AboutUs() {
-  return (
-    <section
-      id="ve-chung-toi"
-      className="landing-section landing-warm relative overflow-hidden py-20 text-ink sm:py-24"
-      aria-labelledby="ve-chung-toi-title"
-    >
-      <div className="pointer-events-none absolute -right-24 top-10 h-80 w-80 rounded-full bg-brand-soft/70 blur-3xl" aria-hidden="true" />
-      <div className="relative mx-auto w-full max-w-6xl px-5 sm:px-8">
-        <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
-          <Reveal>
-            <SectionLabel>Về chúng tôi</SectionLabel>
-            <h2
-              id="ve-chung-toi-title"
-              className="mt-4 max-w-[500px] text-3xl font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[40px]"
-            >
-              Những người đang xây GEOSpot.
-            </h2>
-            <p className="mt-5 max-w-[500px] text-sm leading-7 text-slate-ink">
-              GEOSpot là sản phẩm của Twendee Software. Chúng tôi làm công cụ này để đội marketing
-              Việt Nam có cùng một cách đo và nói về hiển thị trên AI.
-            </p>
-
-            <div className="mt-7 space-y-3">
-              {VALUES.map((value) => (
-                <div key={value} className="flex items-start gap-2.5 text-[13px] leading-6 text-slate-ink">
-                  <Check className="mt-1 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
-                  {value}
-                </div>
-              ))}
-            </div>
-
-            <a
-              href={CONTACT.website}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-8 inline-flex items-center gap-2 text-[12px] font-semibold text-brand hover:underline"
-            >
-              Twendee Software
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
-          </Reveal>
-
-          <div className="grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {TEAM.map((member, index) => (
-              <Reveal key={member.name} className="h-full" delay={index * 70}>
-                <article className="flex h-full flex-row items-start gap-3 rounded-[22px] border border-hairline-soft bg-canvas p-3 shadow-card sm:flex-col sm:items-stretch sm:gap-0">
-                <div className="w-20 shrink-0 sm:w-full">
-                  <TeamPhoto member={member} />
-                </div>
-                <div className="flex flex-1 flex-col px-0 pb-0 pt-0 sm:px-1 sm:pb-1 sm:pt-4">
-                  <div className="text-[13px] font-semibold text-ink">{member.name}</div>
-                  <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-brand">
-                    {member.role}
-                  </div>
-                  <p className="mt-2 text-[12px] leading-5 text-slate-ink">{member.bio}</p>
-                  <div className="mt-auto hidden items-center justify-between border-t border-hairline-soft pt-3 text-[9px] font-semibold uppercase tracking-[0.12em] text-muted-ink sm:flex">
-                    <span>Twendee</span>
-                    {member.linkedin && (
-                      <a
-                        href={member.linkedin}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-brand/80 transition-colors hover:bg-surface hover:text-brand"
-                        aria-label={`LinkedIn của ${member.name}`}
-                      >
-                        <Linkedin className="h-3 w-3" aria-hidden="true" />
-                      </a>
-                    )}
-                  </div>
-                </div>
-              </article>
-              </Reveal>
-            ))}
-          </div>
-        </div>
       </div>
     </section>
   );
@@ -1685,9 +1564,6 @@ function Footer() {
                 {item.label}
               </a>
             ))}
-            <a href="#ve-chung-toi" className="text-[12px] font-medium text-slate-ink hover:text-brand">
-              Về chúng tôi
-            </a>
           </div>
         </div>
 
@@ -1744,7 +1620,6 @@ export default function LandingPage() {
         <ReportShowcase />
         <CaseStudy />
         <Products />
-        <AboutUs />
         <Faq />
         <FinalCta />
       </main>
