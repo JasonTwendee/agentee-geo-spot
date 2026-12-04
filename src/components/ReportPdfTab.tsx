@@ -252,9 +252,9 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
         geoTotal: discoveryScore,
         brandedScore: scores.branded_score,
         unbrandedScore: scores.unbranded_score,
-        mentionedRate: scores.mentioned_rate,
-        recommendedRate: scores.recommended_rate,
-        replacedRate: scores.replaced_rate,
+        mentionedRate: scores.unbranded_mentioned_rate ?? scores.mentioned_rate,
+        recommendedRate: scores.unbranded_recommended_rate ?? scores.recommended_rate,
+        replacedRate: scores.unbranded_replaced_rate ?? scores.replaced_rate,
       })
     : '';
   const validResponses = scores?.valid_responses_count ?? 0;
