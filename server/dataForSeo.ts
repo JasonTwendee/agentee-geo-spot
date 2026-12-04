@@ -317,6 +317,31 @@ export function reviewProfileUrlFromBreadcrumb(
   return path ? `https://${host}/${path}` : `https://${host}/`;
 }
 
+export function matchesReviewProfile(params: {
+  platform: ReviewPlatform;
+  title: string;
+  profileUrl: string;
+  brandKeys: string[];
+  websiteUrl: string;
+}): boolean {
+  if (params.brandKeys.length === 0) return false;
+  if (
+    !params.brandKeys.some((key) =>
+      normalize(params.title).includes(key)
+    )
+  ) {
+    return false;
+  }
+  if (params.platform === 'trustpilot') {
+    const reviewedHost =
+      params.profileUrl.split('/review/')[1]?.split('/')[0] ?? '';
+    return hostOf(reviewedHost) === hostOf(params.websiteUrl);
+  }
+  return params.brandKeys.some((key) =>
+    normalize(params.profileUrl).includes(key)
+  );
+}
+
 /**
  * Finds B2B review profiles that the company does not necessarily link from
  * its own website. Uses DataForSEO Google Organic so Clutch/GoodFirms profiles
@@ -390,11 +415,18 @@ export async function fetchReviewPlatformProfiles(params: {
         if (item.type !== 'organic') return false;
         const breadcrumb =
           typeof item.breadcrumb === 'string' ? item.breadcrumb : '';
-        if (!reviewProfileUrlFromBreadcrumb(breadcrumb, platform.domain)) return false;
-        const searchable = normalize(
-          `${item.title ?? ''} ${item.description ?? ''} ${breadcrumb}`
+        const profileUrl = reviewProfileUrlFromBreadcrumb(
+          breadcrumb,
+          platform.domain
         );
-        return brandKeys.some((key) => searchable.includes(key));
+        if (!profileUrl) return false;
+        return matchesReviewProfile({
+          platform: platform.platform,
+          title: typeof item.title === 'string' ? item.title : '',
+          profileUrl,
+          brandKeys,
+          websiteUrl: params.websiteUrl,
+        });
       });
       if (!match) continue;
 

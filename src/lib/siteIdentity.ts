@@ -38,7 +38,7 @@ function hostLabel(rawUrl: string): string {
 }
 
 const GENERIC_PRODUCT_DESCRIPTOR =
-  /\b(?:solutions?|systems?|services?|software|development|workflows?|automation|platform|consulting|outsourcing|integration|analytics)\b/i;
+  /\b(?:solutions?|systems?|services?|software|development|workflows?|automation|platform|consulting|outsourcing|integration|analytics|agents?|assistants?|sales|marketing|operations|executive|customer|support|chatbots?|management|recruitment|recruiting|events?|networking|projects?)\b/i;
 const GENERIC_PRODUCT_EXACT =
   /^(?:ai|erp|crm|saas|paas|cloud|data|automation|software|platform|agent|agents)$/i;
 

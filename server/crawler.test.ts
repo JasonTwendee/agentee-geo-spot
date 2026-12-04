@@ -4,7 +4,10 @@ import {
   scoreB2bEntitySignals,
   scoreTableAndListCoverage,
 } from './crawler.ts';
-import { reviewProfileUrlFromBreadcrumb } from './dataForSeo.ts';
+import {
+  matchesReviewProfile,
+  reviewProfileUrlFromBreadcrumb,
+} from './dataForSeo.ts';
 
 test('D2-4 does not give a full score for lists when the site has no HTML tables', () => {
   const result = scoreTableAndListCoverage(0, 17, 30);
@@ -59,5 +62,41 @@ test('review profile URLs are reconstructed from DataForSEO breadcrumbs', () => 
   assert.equal(
     reviewProfileUrlFromBreadcrumb('https://example.com › company › twendee', 'clutch.co'),
     null
+  );
+});
+
+test('review profile matching rejects unrelated directory results', () => {
+  assert.equal(
+    matchesReviewProfile({
+      platform: 'goodfirms',
+      title: 'Chop Dawg Reviews & Ratings',
+      profileUrl: 'https://www.goodfirms.co/company/chop-dawg',
+      brandKeys: ['appchat', 'appchatai', 'appchatopc'],
+      websiteUrl: 'https://appchat.asia',
+    }),
+    false
+  );
+  assert.equal(
+    matchesReviewProfile({
+      platform: 'clutch',
+      title: 'Twendee Reviews (24), Pricing, Services & Verified Ratings',
+      profileUrl: 'https://clutch.co/profile/twendee',
+      brandKeys: ['twendee', 'twendeesoftware'],
+      websiteUrl: 'https://twendeesoft.com',
+    }),
+    true
+  );
+});
+
+test('review profile matching does not confuse appchat.ai with appchat.asia', () => {
+  assert.equal(
+    matchesReviewProfile({
+      platform: 'trustpilot',
+      title: 'Read Customer Service Reviews of appchat.ai',
+      profileUrl: 'https://www.trustpilot.com/review/appchat.ai',
+      brandKeys: ['appchat', 'appchatai'],
+      websiteUrl: 'https://appchat.asia',
+    }),
+    false
   );
 });

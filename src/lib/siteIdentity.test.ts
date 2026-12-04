@@ -52,6 +52,10 @@ test('keeps product proper names and drops service categories from owned product
       'Custom software development',
       'Automation workflows',
       'Twendee Cloud',
+      'AI Sales Agent',
+      'AI Marketing Agent',
+      'AI Operations Agent',
+      'AI Executive Assistant',
     ]),
     ['Agentee', 'Twendee Cloud']
   );
