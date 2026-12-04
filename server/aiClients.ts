@@ -2614,7 +2614,13 @@ Số liệu tổng hợp (đã tính bằng code):
 - Khi khách CHƯA biết thương hiệu: được nhắc ${scores.unbranded_mentioned_rate ?? 0}% | được gợi ý ${scores.unbranded_recommended_rate ?? 0}% (${scores.unbranded_count} mẫu)
 - Khi khách ĐÃ biết thương hiệu: được nhắc ${scores.branded_mentioned_rate ?? 0}% | được gợi ý ${scores.branded_recommended_rate ?? 0}% (${scores.branded_count} mẫu)
 - Toàn bộ mẫu: được nhắc ${scores.mentioned_rate}% | được gợi ý ${scores.recommended_rate}% | Top 3: ${scores.top3_rate}% | Top 5: ${scores.top5_rate}% | Top 10: ${scores.top10_rate}% | Trích nguồn: ${scores.cited_rate}% | Bị đối thủ thay thế: ${scores.replaced_rate}%
-- Điểm theo nền tảng: ${scores.by_platform.map((p) => `${p.label}: ${p.score}`).join('; ')}
+- Điểm theo nền tảng: ${scores.by_platform
+    .map((p) =>
+      p.status === 'unavailable'
+        ? `${p.label}: N/A (không đủ mẫu, loại khỏi so sánh)`
+        : `${p.label}: ${p.score}`
+    )
+    .join('; ')}
 - Điểm theo nhóm câu hỏi: ${scores.by_category.map((c) => `${c.label}: ${c.score}`).join('; ')}
 - Bảng đối thủ (đã lọc nguồn/directory, gộp tên gần giống): ${
     scores.competitors
@@ -2671,6 +2677,7 @@ Quy tắc bắt buộc khi viết:
 - Đặc biệt: nếu D4-4 pass (đã có case study/dữ liệu độc quyền), KHÔNG được viết "thiếu case study", "chưa có case study" hoặc đề xuất bổ sung case study. Nếu D2-4 pass, không được nói thiếu bảng so sánh. Nếu D5-2 pass, không được nói thiếu Clutch/GoodFirms/G2/Capterra.
 - Viết cho người không chuyên: câu ngắn, giải thích bằng ngôn ngữ thường. Không dùng mã D1–D6 trong executive_summary, top_findings, weaknesses, competitor_analysis. Nếu cần bằng chứng kỹ thuật, để ở cuối câu trong ngoặc, ví dụ "(Chi tiết kỹ thuật: phần D3 đạt 0/4 — thiếu dữ liệu đánh giá/dịch vụ)."
 - Khi nói về nhóm "khách chưa biết thương hiệu", chỉ dùng đúng tỷ lệ của nhóm đó (unbranded). Không lấy tỷ lệ toàn bộ mẫu gán cho nhóm unbranded; không nói "trong 35 câu chưa biết, AI nhắc 20%" nếu tỷ lệ unbranded là 0%.
+- Nền tảng có trạng thái N/A / unavailable không được coi là 0 điểm và không được đưa vào weaknesses như một điểm thấp. Chỉ nêu là "thiếu mẫu, chưa đủ dữ liệu để so sánh"; nếu cần, đề xuất kiểm tra API key/quota.
 - Khi gọi tên mức điểm, dùng đúng thang: 0–39 "yếu", 40–54 "cần cải thiện", 55–74 "khá", 75–100 "tốt". Không gọi điểm từ 75 trở lên là "trung bình".
 - Không dùng câu chung chung như "cần cải thiện nội dung" hoặc "tăng cường hiện diện". Mỗi nhận định phải gắn với số liệu, câu hỏi hoặc trích dẫn cụ thể.
 - Không trích nguyên văn tiếng Anh trong weaknesses/summary; diễn giải sang tiếng Việt, chỉ giữ tên riêng và thuật ngữ thật cần (AI, GEO, Top 3/5/10, schema).
