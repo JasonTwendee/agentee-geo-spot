@@ -863,6 +863,9 @@ async function startServer() {
       (run.config.retry_question_count ?? 0) > 0
         ? run.responses.filter((response) => response.run_index <= baseRepeat)
         : run.responses;
+    const approvedQuestionCount = run.questions.filter(
+      (question) => question.approved && !(question.validation_flags?.length)
+    ).length;
     const scores = computeAuditScores({
       technicalScore: run.technical?.total_score ?? 0,
       questions: run.questions,
@@ -870,7 +873,14 @@ async function startServer() {
       allResponses: run.responses,
       brandName: run.config.brand_name,
       brandAliases: run.config.brand_aliases,
+      ownedProducts: run.config.owned_products,
       competitors: run.config.competitors,
+      expectedResponses:
+        approvedQuestionCount *
+        Math.max(1, Math.min(3, run.config.repeat_count || 1)) *
+        Math.max(1, run.config.platforms.length),
+      platforms: run.config.platforms,
+      repeatCount: run.config.repeat_count,
     });
     if (scores.valid_responses_count === 0 && !run.scores) {
       res.status(400).json({ error: 'Chưa có số liệu điểm để tổng hợp Action Plan.' });
@@ -884,6 +894,7 @@ async function startServer() {
         config: run.config,
         scores,
         failedTechChecks: failedChecks,
+        techChecks: run.technical?.checks ?? [],
         businessType: run.config.business_type || run.technical?.business_type,
         localBusiness: run.technical?.local_business,
         competitorEvidence: buildCompetitorEvidence(run),
