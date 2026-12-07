@@ -135,20 +135,21 @@ export const PRODUCTS = [
 ] as const;
 
 /**
- * Case study dùng báo cáo của Twendee Software, không dùng dữ liệu khách hàng.
+ * Case study mẫu dùng thương hiệu hư cấu Mây Studio. Không dùng dữ liệu thật
+ * của khách hàng trên landing.
  */
 export const CASE_STUDY = {
-  brand: 'Twendee Software',
-  category: 'Công ty phát triển phần mềm và AI',
-  note: 'Dữ liệu từ một lần đo thực tế của Twendee Software. Điểm số có thể thay đổi theo bộ câu hỏi và thời điểm đo.',
+  brand: 'Mây Studio',
+  category: 'Dự án mẫu · Phần mềm B2B',
+  note: 'Số liệu mẫu dùng để minh họa cách đọc báo cáo; không phải kết quả của khách hàng thật.',
   metrics: [
-    { label: 'Điểm GEO', value: '71.3', suffix: '/100' },
-    { label: 'Mức độ hiển thị trên AI', value: '60.5', suffix: '/100' },
-    { label: 'Được nhắc tới', value: '78', suffix: '%' },
-    { label: 'Được gợi ý', value: '25.3', suffix: '%' },
+    { label: 'Điểm GEO mẫu', value: '68.4', suffix: '/100' },
+    { label: 'Mức độ hiển thị', value: '54.2', suffix: '/100' },
+    { label: 'Được nhắc tới', value: '92', suffix: '%' },
+    { label: 'Được gợi ý', value: '24', suffix: '%' },
   ],
   insight:
-    'Được nhắc tới trong 78% câu trả lời, nhưng chỉ được gợi ý trong 25.3%. Khoảng trống lớn nhất không phải là “có mặt”, mà là “được chọn”.',
+    'Trong ví dụ này, AI nhắc tới thương hiệu trong 92% câu trả lời nhưng chỉ gợi ý 24%. Khoảng trống lớn nhất không phải là “có mặt”, mà là “được chọn”.',
 } as const;
 
 export const FAQS = [

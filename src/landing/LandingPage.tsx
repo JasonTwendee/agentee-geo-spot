@@ -1367,7 +1367,7 @@ function CaseStudy() {
       <div className="relative mx-auto w-full max-w-6xl px-5 sm:px-8">
         <div className="grid gap-10 lg:grid-cols-[0.85fr_1.15fr] lg:items-center lg:gap-16">
           <Reveal>
-            <SectionLabel>Câu chuyện thực tế</SectionLabel>
+            <SectionLabel>Ví dụ minh họa</SectionLabel>
             <h2
               id="cau-chuyen-title"
               className="mt-4 text-3xl font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[40px]"
@@ -1377,7 +1377,7 @@ function CaseStudy() {
             <p className="mt-5 text-sm leading-7 text-slate-ink">{CASE_STUDY.insight}</p>
             <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-hairline px-3 py-2 text-[11px] font-semibold text-slate-ink">
               <Bot className="h-4 w-4 text-brand" aria-hidden="true" />
-              Ví dụ thực tế: {CASE_STUDY.brand}
+              Dự án mẫu: {CASE_STUDY.brand}
             </div>
           </Reveal>
 
@@ -1388,7 +1388,7 @@ function CaseStudy() {
                 <div className="mt-0.5 text-[11px] text-muted-ink">{CASE_STUDY.category}</div>
               </div>
               <div className="rounded-full bg-canvas px-2.5 py-1 font-mono text-[9px] font-semibold text-muted-ink">
-                Báo cáo GEO
+                Báo cáo mẫu
               </div>
             </div>
 
