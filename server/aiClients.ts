@@ -433,6 +433,9 @@ async function callAnthropicReportJson<T>(
   prompt: string,
   maxTokens = 8000
 ): Promise<T | null> {
+  // Demo/cost mode: CLAUDE_READY=false hides Claude from new audits and skips
+  // the final-report attempt, so OpenCode Go DeepSeek handles synthesis.
+  if (process.env.CLAUDE_READY === 'false') return null;
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
   if (!anthropicKey) return null;
   try {
@@ -545,7 +548,8 @@ async function callFallbackJsonProvider(prompt: string): Promise<string | null> 
 
   // 3. Anthropic Claude fallback (Haiku prioritized + prompt caching + thinking disabled)
   // Cost guard: JSON fallback never uses web search; keep output small.
-  const anthropicKey = process.env.ANTHROPIC_API_KEY;
+  const anthropicKey =
+    process.env.CLAUDE_READY === 'false' ? '' : process.env.ANTHROPIC_API_KEY;
   if (anthropicKey) {
     const candidates = await resolveAnthropicModels(anthropicKey);
     for (const model of candidates.slice(0, 3)) {
@@ -1894,7 +1898,8 @@ export async function collectSingleAIResponse(params: {
   }
 
   // Claude (Anthropic Haiku prioritized + Prompt Caching)
-  const anthropicKey = process.env.ANTHROPIC_API_KEY;
+  const anthropicKey =
+    process.env.CLAUDE_READY === 'false' ? '' : process.env.ANTHROPIC_API_KEY;
   if (!anthropicKey) {
     return {
       id: baseId,
@@ -1909,7 +1914,10 @@ export async function collectSingleAIResponse(params: {
       tokens_out: 0,
       latency_ms: 0,
       status: 'missing_key',
-      error_message: 'Chưa cấu hình ANTHROPIC_API_KEY trên máy chủ.',
+      error_message:
+        process.env.CLAUDE_READY === 'false'
+          ? 'Claude đang tạm ẩn để tối ưu chi phí demo.'
+          : 'Chưa cấu hình ANTHROPIC_API_KEY trên máy chủ.',
     };
   }
 
