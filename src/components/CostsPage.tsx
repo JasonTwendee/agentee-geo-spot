@@ -37,6 +37,7 @@ function purposeLabel(value: string): string {
     identity: 'Nhận diện',
     blueprint: 'Blueprint',
     local_profile: 'Google Maps',
+    review_profiles: 'Hồ sơ đánh giá B2B',
   };
   return labels[value] ?? value;
 }

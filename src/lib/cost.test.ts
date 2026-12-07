@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateUsageCost, resolveModelPrice } from './cost';
+import { calculateUsageCost, resolveModelPrice, summarizeOrgCosts } from './cost';
 import type { AiPricingConfig } from '../types/cost';
 
 const pricing: AiPricingConfig = {
@@ -95,4 +95,63 @@ test('marks missing model price as unknown instead of inventing a cost', () => {
   assert.equal(result.cost_source, 'unknown');
   assert.equal(result.total_cost_usd, 0);
   assert.deepEqual(result.line_items, []);
+});
+
+test('summarizeOrgCosts groups spend by audit run for organization reconciliation', () => {
+  const base = {
+    org_id: 'twendee',
+    provider: 'openai' as const,
+    platform: 'chatgpt',
+    model: 'gpt-4.1-mini',
+    purpose: 'collect' as const,
+    status: 'success' as const,
+    usage: { input_tokens: 100, output_tokens: 50 },
+    pricing_version: 'test',
+    line_items: [],
+    cost_source: 'metered' as const,
+  };
+  const overview = summarizeOrgCosts([
+    {
+      ...base,
+      id: 'e1',
+      timestamp: '2026-12-04T08:00:00.000Z',
+      audit_id: 'audit-a',
+      brand_name: 'AppChat',
+      audit_level: 'medium',
+      total_cost_usd: 0.2,
+    },
+    {
+      ...base,
+      id: 'e2',
+      timestamp: '2026-12-04T08:01:00.000Z',
+      audit_id: 'audit-a',
+      brand_name: 'AppChat',
+      audit_level: 'medium',
+      total_cost_usd: 0.3,
+    },
+    {
+      ...base,
+      id: 'e3',
+      timestamp: '2026-12-04T09:00:00.000Z',
+      audit_id: 'audit-b',
+      brand_name: 'Twendee',
+      audit_level: 'high',
+      total_cost_usd: 1.5,
+    },
+    {
+      ...base,
+      id: 'e4',
+      timestamp: '2026-12-04T07:00:00.000Z',
+      total_cost_usd: 0.1,
+    },
+  ]);
+
+  assert.equal(overview.totals.cost_usd, 2.1);
+  assert.equal(overview.totals.calls, 4);
+  assert.equal(overview.totals.runs, 2);
+  assert.equal(overview.totals.average_per_run, 1);
+  assert.equal(overview.totals.last_run_cost, 1.5);
+  assert.equal(overview.runs[0].audit_id, 'audit-b');
+  assert.equal(overview.runs[1].calls, 2);
+  assert.equal(overview.runs[1].cost_usd, 0.5);
 });

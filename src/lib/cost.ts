@@ -1,9 +1,12 @@
 import type {
+  AiCostEvent,
   AiPricingConfig,
   CostLineItem,
   CostProvider,
   CostSource,
   ModelPrice,
+  OrgCostOverview,
+  OrgCostRun,
 } from '../types/cost';
 
 export interface UsageForCost {
@@ -154,4 +157,57 @@ export function formatCompactNumber(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
   if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
   return String(Math.round(value));
+}
+
+export function summarizeOrgCosts(events: AiCostEvent[]): OrgCostOverview {
+  const byRun = new Map<string, OrgCostRun>();
+  let totalCost = 0;
+  let totalCalls = 0;
+
+  for (const event of events) {
+    totalCost += event.total_cost_usd;
+    totalCalls += 1;
+    const key = event.audit_id?.trim() || 'no-audit';
+    const existing = byRun.get(key);
+    if (existing) {
+      existing.cost_usd = Math.round((existing.cost_usd + event.total_cost_usd) * 1e6) / 1e6;
+      existing.calls += 1;
+      if (event.timestamp < existing.first_at) existing.first_at = event.timestamp;
+      if (event.timestamp > existing.last_at) existing.last_at = event.timestamp;
+    } else {
+      byRun.set(key, {
+        audit_id: key,
+        brand_name: event.brand_name,
+        audit_level: event.audit_level,
+        first_at: event.timestamp,
+        last_at: event.timestamp,
+        cost_usd: Math.round(event.total_cost_usd * 1e6) / 1e6,
+        calls: 1,
+      });
+    }
+  }
+
+  const runs = Array.from(byRun.values()).sort((a, b) =>
+    b.last_at.localeCompare(a.last_at)
+  );
+  const measuredRuns = runs.filter((run) => run.audit_id !== 'no-audit');
+  const lastRun = measuredRuns[0] ?? runs[0] ?? null;
+  const total = Math.round(totalCost * 1e6) / 1e6;
+  const measuredCost = measuredRuns.reduce((sum, run) => sum + run.cost_usd, 0);
+
+  return {
+    totals: {
+      cost_usd: total,
+      calls: totalCalls,
+      runs: measuredRuns.length,
+      average_per_run:
+        measuredRuns.length > 0
+          ? Math.round((measuredCost / measuredRuns.length) * 1e6) / 1e6
+          : 0,
+      last_run_cost: lastRun?.cost_usd ?? 0,
+      last_run_at: lastRun?.last_at ?? null,
+    },
+    runs,
+    generated_at: new Date().toISOString(),
+  };
 }

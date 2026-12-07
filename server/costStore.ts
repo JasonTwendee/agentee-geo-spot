@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { calculateUsageCost } from '../src/lib/cost.ts';
+import { calculateUsageCost, summarizeOrgCosts } from '../src/lib/cost.ts';
 import type {
   AiCostEvent,
   AiPricingConfig,
@@ -11,6 +11,7 @@ import type {
   CostReport,
   CostReportFilters,
   CostSource,
+  OrgCostOverview,
 } from '../src/types/cost';
 import type { AIResponseRecord, AuditRunConfig } from '../src/types/audit';
 
@@ -354,4 +355,14 @@ export function costSourceLabels(): Record<CostSource, string> {
     estimated: 'Ước tính theo bảng giá',
     unknown: 'Chưa có giá',
   };
+}
+
+export function buildOrgCostOverview(
+  filters: CostReportFilters = {}
+): OrgCostOverview {
+  const events = costStore
+    .list()
+    .filter((event) => matchesFilter(event, filters))
+    .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  return summarizeOrgCosts(events);
 }

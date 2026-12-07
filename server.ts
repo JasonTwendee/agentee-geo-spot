@@ -41,7 +41,11 @@ import {
   setKeycloakUserEnabled,
 } from './server/keycloakAdmin.ts';
 import { canAccessAudit } from './server/tenancy.ts';
-import { buildCostReport, costStore } from './server/costStore.ts';
+import {
+  buildCostReport,
+  buildOrgCostOverview,
+  costStore,
+} from './server/costStore.ts';
 import {
   estimateResponseCount,
   getAuditLevelConfig,
@@ -151,6 +155,53 @@ async function startServer() {
   });
 
   app.use('/api', requireApiAuth);
+
+  const orgCostFilters = (req: express.Request) => {
+    const value = (key: string) =>
+      typeof req.query[key] === 'string' ? String(req.query[key]) : undefined;
+    const user = getSessionUser(req)!;
+    return {
+      from: value('from'),
+      to: value('to'),
+      // Organization admins can never read another org by changing the query.
+      org_id: user.is_super_admin ? value('org_id') : user.org_id,
+    };
+  };
+
+  app.get('/api/costs/overview', requireOrgAdmin, (req, res) => {
+    res.json(buildOrgCostOverview(orgCostFilters(req)));
+  });
+
+  app.get('/api/costs/overview/export.csv', requireOrgAdmin, (req, res) => {
+    const overview = buildOrgCostOverview(orgCostFilters(req));
+    const csvEscape = (input: unknown) => {
+      const text = String(input ?? '');
+      return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    const header = [
+      'last_at',
+      'audit_id',
+      'brand',
+      'audit_level',
+      'calls',
+      'cost_usd',
+    ];
+    const rows = overview.runs.map((run) =>
+      [
+        run.last_at,
+        run.audit_id,
+        run.brand_name ?? '',
+        run.audit_level ?? '',
+        run.calls,
+        run.cost_usd,
+      ]
+        .map(csvEscape)
+        .join(',')
+    );
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="geospot-costs-overview.csv"');
+    res.send([header.join(','), ...rows].join('\n'));
+  });
 
   app.get('/api/admin/orgs', requireSuperAdmin, (_req, res) => {
     res.json({ organizations: orgStore.listOrganizations() });

@@ -3,6 +3,7 @@ import { ChevronDown, FileText, Loader2, LogOut, Menu, Plus, Settings, Shield, W
 import { ActionPlanTab } from './components/ActionPlanTab';
 import { AdminModal } from './components/AdminModal';
 import { CostsPage } from './components/CostsPage';
+import { OrgCostOverview } from './components/OrgCostOverview';
 import { BrandMark } from './components/BrandMark';
 import { EvidenceQATab } from './components/EvidenceQATab';
 import { NewAuditModal } from './components/NewAuditModal';
@@ -672,7 +673,7 @@ export default function App() {
                           Quản trị tổ chức
                         </button>
                       )}
-                      {me.user.is_super_admin && (
+                      {canManageOrg && (
                         <button
                           type="button"
                           onClick={() => {
@@ -682,7 +683,7 @@ export default function App() {
                           className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[12px] font-semibold text-ink hover:bg-surface"
                         >
                           <Wallet className="h-4 w-4 text-brand" />
-                          Chi phí AI
+                          {me.user.is_super_admin ? 'Chi phí AI' : 'Chi phí & đối soát'}
                         </button>
                       )}
                       <a
@@ -931,6 +932,9 @@ export default function App() {
       )}
       {me?.user.is_super_admin && (
         <CostsPage open={costsOpen} onClose={() => setCostsOpen(false)} />
+      )}
+      {me && !me.user.is_super_admin && me.user.org_role === 'org_admin' && (
+        <OrgCostOverview open={costsOpen} onClose={() => setCostsOpen(false)} />
       )}
     </div>
   );

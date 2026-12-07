@@ -123,3 +123,26 @@ export interface CostReport {
   pricing_version: string;
   generated_at: string;
 }
+
+export interface OrgCostRun {
+  audit_id: string;
+  brand_name?: string;
+  audit_level?: string;
+  first_at: string;
+  last_at: string;
+  cost_usd: number;
+  calls: number;
+}
+
+export interface OrgCostOverview {
+  totals: {
+    cost_usd: number;
+    calls: number;
+    runs: number;
+    average_per_run: number;
+    last_run_cost: number;
+    last_run_at: string | null;
+  };
+  runs: OrgCostRun[];
+  generated_at: string;
+}
