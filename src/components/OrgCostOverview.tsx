@@ -165,7 +165,7 @@ export function OrgCostOverview({ open, onClose }: OrgCostOverviewProps) {
                   Tổng chi phí
                 </div>
                 <div className="mt-1 font-mono text-2xl font-bold">
-                  {formatUsd(totals.cost_usd, 2)}
+                  {formatUsd(totals.cost_usd, 4)}
                 </div>
                 <div className="mt-1 text-[10px] text-white/55">{totals.calls} call</div>
               </div>
