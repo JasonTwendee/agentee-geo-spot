@@ -181,7 +181,7 @@ export function OrgCostOverview({ open, onClose }: OrgCostOverviewProps) {
                   Trung bình mỗi lần
                 </div>
                 <div className="mt-1 font-mono text-2xl font-bold text-ink">
-                  {formatUsd(totals.average_per_run, 2)}
+                  {formatUsd(totals.average_per_run, 4)}
                 </div>
                 <div className="mt-1 text-[10px] text-muted-ink">chi phí / lần chạy</div>
               </div>
@@ -190,7 +190,7 @@ export function OrgCostOverview({ open, onClose }: OrgCostOverviewProps) {
                   Lần gần nhất
                 </div>
                 <div className="mt-1 font-mono text-2xl font-bold text-ink">
-                  {formatUsd(totals.last_run_cost, 2)}
+                  {formatUsd(totals.last_run_cost, 4)}
                 </div>
                 <div className="mt-1 text-[10px] text-muted-ink">
                   {formatDateTime(totals.last_run_at)}
@@ -252,7 +252,9 @@ export function OrgCostOverview({ open, onClose }: OrgCostOverviewProps) {
 
           <p className="text-[10px] leading-relaxed text-muted-ink">
             Màn hình này chỉ hiển thị tổng quan để đối soát. Super admin xem được chi tiết
-            model, token, cache và web search trong cùng khoảng thời gian.
+            model, token, cache và web search trong cùng khoảng thời gian. Số liệu gồm các
+            call có báo giá từ provider; không gồm gói OpenCode Go trả theo gói hoặc chi phí
+            hạ tầng.
           </p>
         </div>
       </div>
