@@ -11,7 +11,6 @@ import {
   ArrowRight,
   BarChart3,
   Bot,
-  Briefcase,
   Check,
   ChevronDown,
   FileText,
@@ -22,13 +21,11 @@ import {
   MapPin,
   Menu,
   MessageSquare,
-  Network,
   Search,
   ShieldCheck,
   Sparkles,
   Target,
   TrendingUp,
-  Users,
   Wrench,
   X,
   type LucideIcon,
@@ -200,11 +197,38 @@ const BENEFIT_ICONS: Record<string, LucideIcon> = {
   monitor: LineChart,
 };
 
-const PRODUCT_ICONS: Record<string, LucideIcon> = {
-  business: Briefcase,
-  hire: Users,
-  connect: Network,
-  erp: Layers,
+const PRODUCT_STYLES: Record<
+  string,
+  { bar: string; tile: string; badge: string; tagline: string; glow: string }
+> = {
+  business: {
+    bar: 'bg-[#2458c6]',
+    tile: 'border-[#c7d8fb] bg-[#eef3ff]',
+    badge: 'bg-[#eef3ff] text-[#2458c6]',
+    tagline: 'text-[#2458c6]',
+    glow: 'from-[#2458c6]/20',
+  },
+  hire: {
+    bar: 'bg-[#4338ca]',
+    tile: 'border-[#d5d4fb] bg-[#f0efff]',
+    badge: 'bg-[#f0efff] text-[#4338ca]',
+    tagline: 'text-[#4338ca]',
+    glow: 'from-[#4338ca]/20',
+  },
+  connect: {
+    bar: 'bg-[#ff6b3d]',
+    tile: 'border-[#ffd6c7] bg-[#fff1eb]',
+    badge: 'bg-[#fff1eb] text-[#d9481f]',
+    tagline: 'text-[#d9481f]',
+    glow: 'from-[#ff6b3d]/20',
+  },
+  erp: {
+    bar: 'bg-[#233a7a]',
+    tile: 'border-[#c9d3e7] bg-[#eef2f9]',
+    badge: 'bg-[#eef2f9] text-[#233a7a]',
+    tagline: 'text-[#233a7a]',
+    glow: 'from-[#233a7a]/20',
+  },
 };
 
 const REPORT_TABS = [
@@ -636,6 +660,7 @@ function StructuredData() {
             applicationCategory: 'BusinessApplication',
             operatingSystem: 'Web',
             url: product.url,
+            image: `${base}${product.logo}`,
             description: product.body,
             publisher: { '@id': `${base}/#organization` },
           },
@@ -1393,43 +1418,110 @@ function Products() {
   return (
     <section id="dich-vu" className="landing-section bg-surface py-20 sm:py-24" aria-labelledby="dich-vu-title">
       <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
-        <Reveal className="max-w-2xl">
-          <SectionLabel>Sản phẩm</SectionLabel>
-          <h2
-            id="dich-vu-title"
-            className="mt-4 text-3xl font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[40px]"
-          >
-            Hệ sinh thái sản phẩm AI của Agentee.
-          </h2>
-          <p className="mt-5 text-sm leading-7 text-slate-ink">
-            Bốn sản phẩm đang vận hành thực tế, cùng chạy trên nền tảng Agentee AI OS:
-            quản trị doanh nghiệp, tuyển dụng, kết nối sự kiện và quản lý dự án.
-          </p>
-        </Reveal>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+          <Reveal className="max-w-2xl">
+            <SectionLabel>Sản phẩm</SectionLabel>
+            <h2
+              id="dich-vu-title"
+              className="mt-4 text-3xl font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[40px]"
+            >
+              Hệ sinh thái sản phẩm AI của Agentee.
+            </h2>
+            <p className="mt-5 text-sm leading-7 text-slate-ink">
+              Bốn sản phẩm đang vận hành thực tế, cùng chạy trên nền tảng Agentee AI OS:
+              quản trị doanh nghiệp, tuyển dụng, kết nối sự kiện và quản lý dự án.
+            </p>
+          </Reveal>
 
-        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Reveal className="hidden lg:block" delay={80}>
+            <div className="flex items-center gap-3 rounded-full border border-hairline bg-canvas/80 px-3 py-2 shadow-sm">
+              <div className="flex -space-x-2">
+                {PRODUCTS.map((product) => (
+                  <span
+                    key={product.id}
+                    className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-canvas bg-white shadow-sm"
+                  >
+                    <img
+                      src={product.logo}
+                      alt=""
+                      className="h-5 w-5 object-contain"
+                      loading="lazy"
+                    />
+                  </span>
+                ))}
+              </div>
+              <div className="text-[10px] font-semibold uppercase leading-4 tracking-[0.08em] text-ink">
+                4 sản phẩm
+                <span className="block font-medium normal-case tracking-normal text-muted-ink">
+                  cùng nền tảng Agentee AI OS
+                </span>
+              </div>
+            </div>
+          </Reveal>
+        </div>
+
+        <div className="mt-10 grid gap-4 sm:grid-cols-2">
           {PRODUCTS.map((product, index) => {
-            const Icon = PRODUCT_ICONS[product.id] ?? Sparkles;
+            const style = PRODUCT_STYLES[product.id] ?? PRODUCT_STYLES.business;
             return (
               <Reveal key={product.id} className="h-full" delay={index * 70}>
-                <article className="flex h-full flex-col rounded-[22px] border border-hairline-soft bg-canvas p-6">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand">
-                    <Icon className="h-5 w-5" aria-hidden="true" />
+                <article className="group relative flex h-full flex-col overflow-hidden rounded-[26px] border border-hairline-soft bg-canvas p-6 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-brand/20 hover:shadow-card sm:p-7">
+                  <div className={`absolute inset-x-0 top-0 h-1 ${style.bar}`} aria-hidden="true" />
+                  <div
+                    className={`pointer-events-none absolute -right-20 -top-20 h-48 w-48 rounded-full bg-gradient-to-br ${style.glow} to-transparent blur-2xl`}
+                    aria-hidden="true"
+                  />
+
+                  <div className="relative flex items-start justify-between gap-4">
+                    <div
+                      className={`flex h-16 w-16 items-center justify-center rounded-2xl border p-2.5 ${style.tile}`}
+                    >
+                      <img
+                        src={product.logo}
+                        alt={`${product.title} logo`}
+                        className="h-full w-full object-contain"
+                        loading="lazy"
+                      />
+                    </div>
+                    <span className="font-mono text-[10px] font-semibold tracking-[0.12em] text-muted-ink">
+                      0{index + 1}
+                    </span>
                   </div>
-                  <div className="mt-5 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-ink">
-                    {product.category}
+
+                  <div className="relative mt-5 flex flex-wrap items-center gap-2">
+                    <span
+                      className={`rounded-full px-3 py-1 text-[9px] font-bold uppercase tracking-[0.08em] ${style.badge}`}
+                    >
+                      {product.category}
+                    </span>
+                    {product.beta && (
+                      <span className="rounded-full border border-hairline bg-canvas px-2 py-1 text-[8px] font-bold uppercase tracking-[0.12em] text-muted-ink">
+                        Beta
+                      </span>
+                    )}
                   </div>
-                  <h3 className="mt-2 text-lg font-semibold tracking-tight text-ink">{product.title}</h3>
-                  <p className="mt-1.5 text-[12px] font-semibold text-brand">{product.tagline}</p>
-                  <p className="mt-3 text-[13px] leading-6 text-slate-ink">{product.body}</p>
+
+                  <h3 className="relative mt-3 text-[21px] font-semibold leading-tight tracking-[-0.02em] text-ink">
+                    {product.title}
+                  </h3>
+                  <p className={`relative mt-1.5 text-[12px] font-semibold ${style.tagline}`}>
+                    {product.tagline}
+                  </p>
+                  <p className="relative mt-3 max-w-[52ch] text-[13px] leading-6 text-slate-ink">
+                    {product.body}
+                  </p>
+
                   <a
                     href={product.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="mt-auto inline-flex items-center gap-1.5 pt-5 text-[11px] font-semibold text-brand hover:underline"
+                    className={`relative mt-auto inline-flex items-center gap-1.5 pt-6 text-[11px] font-semibold ${style.tagline} hover:underline`}
                   >
                     Khám phá sản phẩm
-                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                    <ArrowRight
+                      className="h-3 w-3 transition-transform group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
                   </a>
                 </article>
               </Reveal>

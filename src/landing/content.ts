@@ -95,7 +95,9 @@ export const PRODUCTS = [
   {
     id: 'business',
     title: 'Agentee for Business Management',
-    tagline: 'Tự động hóa quy trình & vận hành doanh nghiệp',
+    tagline: 'Tự động hóa quy trình nghiệp vụ',
+    logo: '/product-logos/agentee.png',
+    beta: false,
     category: 'Quản trị doanh nghiệp',
     body: 'Giải pháp AI doanh nghiệp tự động hóa quy trình từ quản lý khách hàng, bán hàng, tạo đề xuất, lập kế hoạch dự án đến vận hành hằng ngày. Kết nối hệ thống hiện có và tinh gọn quy trình bằng AI agent.',
     url: 'https://agentee.twendeelabs.ai',
@@ -103,7 +105,9 @@ export const PRODUCTS = [
   {
     id: 'hire',
     title: 'HireVision',
-    tagline: 'AI tuyển dụng',
+    tagline: 'Trợ lý AI tuyển dụng',
+    logo: '/product-logos/hirevision.svg',
+    beta: true,
     category: 'Nhân sự & tuyển dụng',
     body: 'Nền tảng tuyển dụng ứng dụng AI giúp doanh nghiệp tinh gọn quy trình tuyển dụng, phân tích CV, sàng lọc ứng viên và tìm đúng nhân tài nhanh hơn, giảm thao tác thủ công.',
     url: 'https://agentee-hire.twendeelabs.ai',
@@ -111,7 +115,9 @@ export const PRODUCTS = [
   {
     id: 'connect',
     title: 'Agentee Connect',
-    tagline: 'Kết nối & ghép nối doanh nghiệp bằng AI',
+    tagline: 'Kết nối giao thương tại sự kiện',
+    logo: '/product-logos/connect.png',
+    beta: false,
     category: 'Sự kiện & kết nối doanh nghiệp',
     body: 'Nền tảng kết nối thông minh giúp người tham dự sự kiện tìm đúng kết nối, đối tác tiềm năng và tạo cơ hội hợp tác phù hợp bằng ghép nối AI.',
     url: 'https://event.twendeelabs.ai',
@@ -119,7 +125,9 @@ export const PRODUCTS = [
   {
     id: 'erp',
     title: 'Agentee ERP',
-    tagline: 'Quản lý dự án & công việc bằng AI',
+    tagline: 'Quản lý dự án và công việc bằng AI',
+    logo: '/product-logos/twendee.png',
+    beta: false,
     category: 'Quản lý dự án & năng suất',
     body: 'Nền tảng quản lý dự án ứng dụng AI giúp lập kế hoạch, quản lý công việc, phân bổ nguồn lực, theo dõi tiến độ và tự động hóa quy trình hằng ngày. Tăng cộng tác, hiệu suất và tiến độ bàn giao.',
     url: 'https://core.twendeelabs.ai/',
