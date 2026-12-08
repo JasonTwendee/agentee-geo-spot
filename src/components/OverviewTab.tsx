@@ -250,6 +250,7 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
       })
     : '';
   const unbrandedCount = scores?.unbranded_count ?? 0;
+  const unbrandedMentionRate = scores?.unbranded_mentioned_rate ?? 0;
   const brandedMentionRate = scores?.branded_mentioned_rate ?? 0;
   const isZeroDiscovery = Boolean(scores && discoveryScore <= 0.05 && unbrandedCount > 0);
   const discoveryValue = isZeroDiscovery ? `0/${unbrandedCount}` : discoveryScore.toFixed(1);
@@ -370,7 +371,7 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
             note={
               scores
                 ? isZeroDiscovery
-                  ? `${unbrandedCount} câu chưa biết · 0% được nhắc · ±${scores.visibility_ci_margin.toFixed(1)}`
+                  ? `${unbrandedCount} câu chưa biết · ${unbrandedMentionRate.toFixed(1)}% được nhắc · ±${scores.visibility_ci_margin.toFixed(1)}`
                   : `${scores.unbranded_count} lượt trả lời chưa biết · ±${scores.visibility_ci_margin.toFixed(1)}`
                 : 'Chờ chạy thu thập AI'
             }
