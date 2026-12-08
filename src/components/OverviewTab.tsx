@@ -249,6 +249,17 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
         replacedRate: scores.unbranded_replaced_rate ?? scores.replaced_rate,
       })
     : '';
+  const unbrandedCount = scores?.unbranded_count ?? 0;
+  const brandedMentionRate = scores?.branded_mentioned_rate ?? 0;
+  const isZeroDiscovery = Boolean(scores && discoveryScore <= 0.05 && unbrandedCount > 0);
+  const discoveryValue = isZeroDiscovery ? `0/${unbrandedCount}` : discoveryScore.toFixed(1);
+  const discoverySuffix = isZeroDiscovery ? 'câu' : '/ 100';
+  const discoveryBadgeLabel = isZeroDiscovery ? 'Chưa có tín hiệu' : healthLabel;
+  const discoveryBadgeTone = isZeroDiscovery ? 'bg-brand-yellow text-ink' : healthTone;
+  const discoveryVerdict = isZeroDiscovery
+    ? `AI chưa tự nhắc ${config.brand_name} trong ${unbrandedCount} câu hỏi khách chưa biết. Khi được hỏi tên, AI nhắc ${config.brand_name} ${brandedMentionRate.toFixed(0)}%.`
+    : verdict;
+  const discoveryLabel = isZeroDiscovery ? 'AI tự gợi ý khi chưa biết' : 'Điểm khám phá';
   const topActions = synthesis?.action_plan.slice(0, 3) ?? [];
   const lastResponseAt = audit.responses
     .filter((response) => response.status === 'success')
@@ -279,21 +290,25 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 rounded-pill bg-white/10 px-3 py-1 text-[11px] font-semibold text-white/80">
                 <Gauge className="h-3.5 w-3.5 text-brand-yellow" />
-                Điểm khám phá
+                {discoveryLabel}
               </span>
-              <span className={`rounded-pill px-3 py-1 text-[11px] font-bold ${healthTone}`}>{healthLabel}</span>
+              <span className={`rounded-pill px-3 py-1 text-[11px] font-bold ${discoveryBadgeTone}`}>
+                {discoveryBadgeLabel}
+              </span>
             </div>
             <div className="mt-7 flex items-end gap-2">
               <span className="font-mono text-[64px] font-semibold leading-none tracking-[-0.06em] text-white">
-                {discoveryScore.toFixed(1)}
+                {discoveryValue}
               </span>
-              <span className="mb-2 font-mono text-sm text-white/50">/ 100</span>
+              <span className="mb-2 font-mono text-sm text-white/50">{discoverySuffix}</span>
             </div>
             <div className="mt-2 text-[11px] font-semibold text-white/70">
-              Điểm phòng thủ (khách đã biết): {brandDefenseScore?.toFixed(1) ?? '—'}
+              {isZeroDiscovery
+                ? `Điểm khám phá 0.0/100 · Phòng thủ ${brandDefenseScore?.toFixed(1) ?? '—'}/100`
+                : `Điểm phòng thủ (khách đã biết): ${brandDefenseScore?.toFixed(1) ?? '—'}`}
             </div>
             <p className="mt-3 max-w-sm text-[13px] font-medium leading-relaxed text-white/85">
-              {verdict}
+              {discoveryVerdict}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[10px] text-white/50">
               <Clock3 className="h-3 w-3" />
@@ -349,10 +364,16 @@ export function OverviewTab({ audit, brand, onNavigateTab, onRefreshData, busyAc
             }
           />
           <KpiTile
-            label="Điểm khám phá"
-            value={scores ? discoveryScore.toFixed(1) : '—'}
-            suffix="/100"
-            note={scores ? `${scores.unbranded_count} lượt trả lời chưa biết · ±${scores.visibility_ci_margin.toFixed(1)}` : 'Chờ chạy thu thập AI'}
+            label={isZeroDiscovery ? 'AI tự nhắc khi chưa biết' : 'Điểm khám phá'}
+            value={scores ? discoveryValue : '—'}
+            suffix={isZeroDiscovery ? 'câu' : '/100'}
+            note={
+              scores
+                ? isZeroDiscovery
+                  ? `${unbrandedCount} câu chưa biết · 0% được nhắc · ±${scores.visibility_ci_margin.toFixed(1)}`
+                  : `${scores.unbranded_count} lượt trả lời chưa biết · ±${scores.visibility_ci_margin.toFixed(1)}`
+                : 'Chờ chạy thu thập AI'
+            }
             tone="yellow"
             icon={<Eye className="h-4 w-4" />}
           />

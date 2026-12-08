@@ -257,6 +257,14 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
         replacedRate: scores.unbranded_replaced_rate ?? scores.replaced_rate,
       })
     : '';
+  const unbrandedCount = scores?.unbranded_count ?? 0;
+  const unbrandedMentionRate = scores?.unbranded_mentioned_rate ?? 0;
+  const unbrandedRecommendedRate = scores?.unbranded_recommended_rate ?? 0;
+  const brandedMentionRate = scores?.branded_mentioned_rate ?? 0;
+  const isZeroDiscovery = Boolean(scores && discoveryScore <= 0.05 && unbrandedCount > 0);
+  const zeroDiscoveryVerdict = isZeroDiscovery
+    ? `AI chưa tự nhắc ${config.brand_name} trong ${unbrandedCount} câu hỏi khách chưa biết. Khi được hỏi tên, AI nhắc ${config.brand_name} ${brandedMentionRate.toFixed(0)}%.`
+    : verdict;
   const validResponses = scores?.valid_responses_count ?? 0;
   const missingResponses = scores?.missing_responses_count ?? 0;
   const ledger = scores?.sample_ledger;
@@ -396,23 +404,29 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
             </div>
             {scores && (
               <div className="shrink-0 rounded-card border border-white/15 bg-white/10 px-4 py-2 text-right">
-                <div className="text-[10px] font-medium text-white/50">ĐIỂM KHÁM PHÁ</div>
+                <div className="text-[10px] font-medium text-white/50">
+                  {isZeroDiscovery ? 'AI TỰ GỢI Ý' : 'ĐIỂM KHÁM PHÁ'}
+                </div>
                 <div className="font-mono text-2xl font-bold tabular-nums text-white">
-                  {discoveryScore.toFixed(1)}
-                  <span className="text-xs font-normal text-white/50"> / 100</span>
+                  {isZeroDiscovery ? `0/${unbrandedCount}` : discoveryScore.toFixed(1)}
+                  <span className="text-xs font-normal text-white/50">
+                    {isZeroDiscovery ? ' câu' : ' / 100'}
+                  </span>
                 </div>
                 <div className="mt-0.5 text-[9px] font-medium text-white/60">
-                  Phòng thủ: {brandDefenseScore?.toFixed(1) ?? '—'}
+                  {isZeroDiscovery
+                    ? `Điểm 0.0/100 · Phòng thủ ${brandDefenseScore?.toFixed(1) ?? '—'}`
+                    : `Phòng thủ: ${brandDefenseScore?.toFixed(1) ?? '—'}`}
                 </div>
-                {health && (
+                {scores && (
                   <div
                     className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[9px] font-bold ${
-                      health.tone === 'critical'
-                        ? 'bg-[#f04438] text-white'
-                        : 'bg-brand-yellow text-ink'
+                      isZeroDiscovery || health?.tone !== 'critical'
+                        ? 'bg-brand-yellow text-ink'
+                        : 'bg-[#f04438] text-white'
                     }`}
                   >
-                    {health.label}
+                    {isZeroDiscovery ? 'Chưa có tín hiệu' : health?.label}
                   </div>
                 )}
               </div>
@@ -420,7 +434,7 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
           </div>
           {scores && (
             <p className="mt-3 border-t border-white/15 pt-3 text-[11px] leading-relaxed text-white/80">
-              {verdict}
+              {zeroDiscoveryVerdict}
             </p>
           )}
           {scores && missingResponses > 0 && (
@@ -657,14 +671,26 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
         {scores && (
           <section className="space-y-3 print-avoid-break" data-pdf-keep>
             <h2 className="border-b border-slate-200 pb-2 font-display text-lg font-bold text-slate-900">
-              {aiVisibilityNumber}. Điểm khám phá & phễu Top 10 → Top 3 ({' '}
-              {discoveryScore.toFixed(1)} ±{scores.visibility_ci_margin.toFixed(1)})
+              {isZeroDiscovery
+                ? `${aiVisibilityNumber}. AI tự gợi ý: 0/${unbrandedCount} câu`
+                : `${aiVisibilityNumber}. Điểm khám phá & phễu Top 10 → Top 3 (${discoveryScore.toFixed(1)} ±${scores.visibility_ci_margin.toFixed(1)})`}
             </h2>
             <p className="text-xs text-slate-600">
-              Khách chưa biết thương hiệu (điểm chính):{' '}
-              <strong className="text-blue-700">{discoveryScore.toFixed(1)}</strong> · Khách đã biết
-              (điểm phòng thủ):{' '}
-              <strong className="text-slate-900">{brandDefenseScore?.toFixed(1) ?? '—'}</strong>
+              {isZeroDiscovery ? (
+                <>
+                  Khách chưa biết thương hiệu: <strong className="text-blue-700">0/{unbrandedCount} câu</strong>{' '}
+                  được nhắc · <strong className="text-blue-700">{unbrandedRecommendedRate.toFixed(1)}%</strong>{' '}
+                  được gợi ý. Khách đã biết (điểm phòng thủ):{' '}
+                  <strong className="text-slate-900">{brandDefenseScore?.toFixed(1) ?? '—'}</strong>.
+                </>
+              ) : (
+                <>
+                  Khách chưa biết thương hiệu (điểm chính):{' '}
+                  <strong className="text-blue-700">{discoveryScore.toFixed(1)}</strong> · Khách đã biết
+                  (điểm phòng thủ):{' '}
+                  <strong className="text-slate-900">{brandDefenseScore?.toFixed(1) ?? '—'}</strong>
+                </>
+              )}
             </p>
             <p className="text-[10px] leading-relaxed text-slate-500">
               Phễu dưới đây chỉ tính {scores.unbranded_count} câu trả lời thuộc câu hỏi không chứa
