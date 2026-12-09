@@ -464,10 +464,65 @@ async function callAnthropicReportJson<T>(
   }
 }
 
+async function callDeepSeekGatewayJson(prompt: string): Promise<string | null> {
+  const key = process.env.DEEPSEEK_GATEWAY_API_KEY;
+  const baseUrl = (process.env.DEEPSEEK_GATEWAY_BASE_URL || '').replace(/\/+$/, '');
+  if (!key || !baseUrl) return null;
+  const model = process.env.DEEPSEEK_GATEWAY_MODEL || 'deepseek-flash';
+
+  try {
+    const res = await withRetry(async () => {
+      const response = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${key}`,
+          'Content-Type': 'application/json',
+          'User-Agent': 'geospot/1.0',
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 4000,
+          response_format: { type: 'json_object' },
+          messages: [
+            {
+              role: 'system',
+              content:
+                'Return strictly valid JSON matching the requested schema, with no markdown fences or extra commentary.',
+            },
+            { role: 'user', content: prompt },
+          ],
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(`DeepSeek gateway API lỗi ${response.status}: ${await response.text()}`);
+      }
+      return (await response.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+    });
+    const text = res.choices?.[0]?.message?.content;
+    if (typeof text !== 'string' || !text.trim()) return null;
+    // Never pass malformed JSON to the next parser; fall through to the
+    // regular OpenAI/DeepSeek fallbacks instead.
+    try {
+      JSON.parse(text);
+      return text;
+    } catch {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+}
+
 async function callFallbackJsonProvider(prompt: string): Promise<string | null> {
   // 0. OpenCode Go (DeepSeek) fallback when configured
   const openCodeJson = await callOpenCodeGoJson(prompt, 7000);
   if (openCodeJson) return openCodeJson;
+
+  // 0b. Company DeepSeek gateway, text/JSON only (no live web search).
+  const gatewayJson = await callDeepSeekGatewayJson(prompt);
+  if (gatewayJson) return gatewayJson;
 
   // 1. OpenAI fallback
   const openAiKey = process.env.OPENAI_API_KEY;
