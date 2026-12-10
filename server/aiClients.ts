@@ -74,6 +74,9 @@ const OPENROUTER_DEFAULT_SEARCH_MODEL = 'deepseek/deepseek-v4.1-flash:online';
 const COLLECT_SYSTEM_INSTRUCTION =
   'Bạn là trợ lý nghiên cứu thị trường khách quan dùng tìm kiếm web trực tiếp. Trả lời súc tích, đúng trọng tâm, nêu rõ tên công ty theo thứ tự xếp hạng khi phù hợp.';
 
+const NO_SEARCH_COLLECT_SYSTEM_INSTRUCTION =
+  'Bạn là trợ lý nghiên cứu thị trường khách quan. Trả lời dựa trên kiến thức hiện có của bạn, không được giả vờ là vừa tra web. Nếu không chắc hoặc thiếu dữ liệu, hãy nói rõ. Nêu tên công ty theo thứ tự xếp hạng khi phù hợp.';
+
 function normalizeMentionText(value: string): string {
   return value
     .toLowerCase()
@@ -1231,6 +1234,10 @@ export async function collectSingleAIResponse(params: {
     websiteUrl,
     runIndex,
     searchBudget: effectiveSearchBudget,
+    deepseekSearch:
+      platform === 'deepseek' && process.env.DEEPSEEK_WEB_SEARCH === 'false'
+        ? 'none'
+        : 'web',
   });
   const cachedRecord = bypassCache ? null : aiCache.getResponse(responseCacheKey);
   if (cachedRecord) {
@@ -1544,6 +1551,125 @@ export async function collectSingleAIResponse(params: {
   }
 
   if (platform === 'deepseek') {
+    // Demo/cost mode: answer from the model's existing knowledge, without
+    // pretending that a live web search happened. Prefer the company gateway
+    // when configured; otherwise use the official DeepSeek chat endpoint.
+    if (process.env.DEEPSEEK_WEB_SEARCH === 'false') {
+      const gatewayKey = process.env.DEEPSEEK_GATEWAY_API_KEY;
+      const gatewayBase = (process.env.DEEPSEEK_GATEWAY_BASE_URL || '').replace(/\/+$/, '');
+      const useGateway = Boolean(gatewayKey && gatewayBase);
+      const apiKey = useGateway ? gatewayKey : process.env.DEEPSEEK_API_KEY;
+      const baseUrl = useGateway ? gatewayBase : 'https://api.deepseek.com';
+      const model = useGateway
+        ? process.env.DEEPSEEK_GATEWAY_MODEL || 'deepseek-flash'
+        : DEEPSEEK_MODEL;
+      if (!apiKey) {
+        return {
+          id: baseId,
+          question_id: question.id,
+          platform: 'deepseek',
+          model,
+          run_index: runIndex,
+          timestamp: new Date().toISOString(),
+          raw_response: '',
+          citations: [],
+          tokens_in: 0,
+          tokens_out: 0,
+          latency_ms: 0,
+          status: 'missing_key',
+          error_message: useGateway
+            ? 'Chưa cấu hình DEEPSEEK_GATEWAY_API_KEY trên máy chủ.'
+            : 'Chưa cấu hình DEEPSEEK_API_KEY trên máy chủ.',
+        };
+      }
+
+      const noSearchPrompt = collectionPrompt
+        .replace(/dựa trên tìm kiếm thực tế\.?/gi, '')
+        .replace(/based on web search\.?/gi, '')
+        .trim();
+
+      try {
+        const res = await schedulePlatformCall('deepseek', () =>
+          withRetry(async () => {
+            const response = await fetch(`${baseUrl}/chat/completions`, {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${apiKey}`,
+                'Content-Type': 'application/json',
+                'User-Agent': 'geospot/1.0',
+              },
+              body: JSON.stringify({
+                model,
+                max_tokens: 1800,
+                messages: [
+                  { role: 'system', content: NO_SEARCH_COLLECT_SYSTEM_INSTRUCTION },
+                  { role: 'user', content: noSearchPrompt },
+                ],
+              }),
+            });
+            if (!response.ok) {
+              throw new Error(
+                `DeepSeek ${useGateway ? 'gateway' : 'API'} lỗi ${response.status}: ${await response.text()}`
+              );
+            }
+            return (await response.json()) as {
+              choices?: Array<{ message?: { content?: string } }>;
+              usage?: {
+                prompt_tokens?: number;
+                completion_tokens?: number;
+                cost?: number;
+              };
+            };
+          })
+        );
+        const rawText = (res.choices?.[0]?.message?.content ?? '').trim();
+        const result: AIResponseRecord = {
+          id: baseId,
+          question_id: question.id,
+          platform: 'deepseek',
+          model,
+          run_index: runIndex,
+          timestamp: new Date().toISOString(),
+          raw_response: rawText,
+          citations: [],
+          tokens_in: res.usage?.prompt_tokens ?? 0,
+          tokens_out: res.usage?.completion_tokens ?? 0,
+          ...collectionMeta,
+          prompt_version: `${COLLECTION_PROMPT_VERSION}-no-search`,
+          web_search_enabled: false,
+          web_search_used: false,
+          web_search_count: 0,
+          provider_cost_usd: res.usage?.cost,
+          latency_ms: Date.now() - startedAt,
+          status: rawText ? 'success' : 'error',
+          error_message: rawText ? undefined : 'DeepSeek trả về phản hồi rỗng.',
+        };
+        aiCache.setResponse(responseCacheKey, result, orgId);
+        return result;
+      } catch (err) {
+        return {
+          id: baseId,
+          question_id: question.id,
+          platform: 'deepseek',
+          model,
+          run_index: runIndex,
+          timestamp: new Date().toISOString(),
+          raw_response: '',
+          citations: [],
+          tokens_in: 0,
+          tokens_out: 0,
+          ...collectionMeta,
+          prompt_version: `${COLLECTION_PROMPT_VERSION}-no-search`,
+          web_search_enabled: false,
+          web_search_used: false,
+          web_search_count: 0,
+          latency_ms: Date.now() - startedAt,
+          status: 'error',
+          error_message: formatUserFriendlyApiError('deepseek', err),
+        };
+      }
+    }
+
     let openRouterError: unknown = null;
     if (hasUsableOpenRouterKey()) {
       const openRouterKey = process.env.OPENROUTER_API_KEY as string;
@@ -2678,11 +2804,14 @@ Số liệu tổng hợp (đã tính bằng code):
 - Khi khách ĐÃ biết thương hiệu: được nhắc ${scores.branded_mentioned_rate ?? 0}% | được gợi ý ${scores.branded_recommended_rate ?? 0}% (${scores.branded_count} mẫu)
 - Toàn bộ mẫu: được nhắc ${scores.mentioned_rate}% | được gợi ý ${scores.recommended_rate}% | Top 3: ${scores.top3_rate}% | Top 5: ${scores.top5_rate}% | Top 10: ${scores.top10_rate}% | Trích nguồn: ${scores.cited_rate}% | Bị đối thủ thay thế: ${scores.replaced_rate}%
 - Điểm theo nền tảng: ${scores.by_platform
-    .map((p) =>
-      p.status === 'unavailable'
-        ? `${p.label}: N/A (không đủ mẫu, loại khỏi so sánh)`
-        : `${p.label}: ${p.score}`
-    )
+    .map((p) => {
+      if (p.status === 'unavailable') {
+        return `${p.label}: N/A (không đủ mẫu, loại khỏi so sánh)`;
+      }
+      const noSearch =
+        p.sample_count > 0 && (p.web_search_enabled_count ?? 0) === 0;
+      return `${p.label}: ${p.score}${noSearch ? ' (không web search, chỉ tham khảo)' : ''}`;
+    })
     .join('; ')}
 - Điểm theo nhóm câu hỏi: ${scores.by_category.map((c) => `${c.label}: ${c.score}`).join('; ')}
 - Bảng đối thủ (đã lọc nguồn/directory, gộp tên gần giống): ${
@@ -2741,6 +2870,7 @@ Quy tắc bắt buộc khi viết:
 - Viết cho người không chuyên: câu ngắn, giải thích bằng ngôn ngữ thường. Không dùng mã D1–D6 trong executive_summary, top_findings, weaknesses, competitor_analysis. Nếu cần bằng chứng kỹ thuật, để ở cuối câu trong ngoặc, ví dụ "(Chi tiết kỹ thuật: phần D3 đạt 0/4 — thiếu dữ liệu đánh giá/dịch vụ)."
 - Khi nói về nhóm "khách chưa biết thương hiệu", chỉ dùng đúng tỷ lệ của nhóm đó (unbranded). Không lấy tỷ lệ toàn bộ mẫu gán cho nhóm unbranded; không nói "trong 35 câu chưa biết, AI nhắc 20%" nếu tỷ lệ unbranded là 0%.
 - Nền tảng có trạng thái N/A / unavailable không được coi là 0 điểm và không được đưa vào weaknesses như một điểm thấp. Chỉ nêu là "thiếu mẫu, chưa đủ dữ liệu để so sánh"; nếu cần, đề xuất kiểm tra API key/quota.
+- Nền tảng không bật web search chỉ là dữ liệu tham khảo. Không so sánh trực tiếp điểm của nền tảng không search với nền tảng có search, và không dùng nó để kết luận nền tảng đó kém hơn.
 - Khi gọi tên mức điểm, dùng đúng thang: 0–39 "yếu", 40–54 "cần cải thiện", 55–74 "khá", 75–100 "tốt". Không gọi điểm từ 75 trở lên là "trung bình".
 - Không dùng câu chung chung như "cần cải thiện nội dung" hoặc "tăng cường hiện diện". Mỗi nhận định phải gắn với số liệu, câu hỏi hoặc trích dẫn cụ thể.
 - Không trích nguyên văn tiếng Anh trong weaknesses/summary; diễn giải sang tiếng Việt, chỉ giữ tên riêng và thuật ngữ thật cần (AI, GEO, Top 3/5/10, schema).

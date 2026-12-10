@@ -105,6 +105,8 @@ function PlatformCard({ platform }: { platform: ScopeScore }) {
   const short = SHORT_AI_NAME[platform.scope_key] ?? platform.label;
   const unavailable = platform.status === 'unavailable';
   const lowCoverage = platform.status === 'low_coverage';
+  const noWebSearch =
+    platform.sample_count > 0 && (platform.web_search_enabled_count ?? 0) === 0;
   return (
     <div className="ui-card p-5">
       <div className="flex items-start justify-between gap-3">
@@ -117,9 +119,13 @@ function PlatformCard({ platform }: { platform: ScopeScore }) {
             <div className="text-[10px] text-muted-ink">
               {platform.sample_count}/{platform.expected_count ?? platform.sample_count} câu trả lời hợp lệ
             </div>
-            {(unavailable || lowCoverage) && (
+            {(unavailable || lowCoverage || noWebSearch) && (
               <div className="mt-0.5 text-[9px] font-semibold text-amber-700">
-                {unavailable ? 'Mẫu không đủ — không xếp hạng' : 'Mẫu thấp — chỉ tham khảo'}
+                {unavailable
+                  ? 'Mẫu không đủ — không xếp hạng'
+                  : lowCoverage
+                  ? 'Mẫu thấp — chỉ tham khảo'
+                  : 'Không web search — chỉ tham khảo'}
               </div>
             )}
           </div>

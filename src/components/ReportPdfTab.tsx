@@ -563,7 +563,9 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                 {scores.by_platform.map((p) => {
                   const unavailable = p.status === 'unavailable';
                   const lowCoverage = p.status === 'low_coverage';
-                  const lowSample = unavailable || lowCoverage;
+                  const noWebSearch =
+                    p.sample_count > 0 && (p.web_search_enabled_count ?? 0) === 0;
+                  const lowSample = unavailable || lowCoverage || noWebSearch;
                   return (
                   <div key={p.scope_key} className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
                     <div className="flex items-start justify-between gap-2">
@@ -576,7 +578,11 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                         </div>
                         {lowSample && (
                           <div className="mt-0.5 text-[9px] font-semibold text-amber-700">
-                            {unavailable ? 'Thiếu mẫu — không xếp hạng' : 'Mẫu thấp — chỉ tham khảo'}
+                            {unavailable
+                              ? 'Thiếu mẫu — không xếp hạng'
+                              : lowCoverage
+                              ? 'Mẫu thấp — chỉ tham khảo'
+                              : 'Không web search — chỉ tham khảo'}
                           </div>
                         )}
                       </div>
@@ -592,7 +598,13 @@ export function ReportPdfTab({ audit, brand }: ReportPdfTabProps) {
                     <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                       <div
                         className="h-full rounded-full bg-slate-800"
-                        style={{ width: `${lowSample ? 0 : Math.min(100, Math.max(0, p.score))}%` }}
+                        style={{
+                          width: `${
+                            unavailable || lowCoverage
+                              ? 0
+                              : Math.min(100, Math.max(0, p.score))
+                          }%`,
+                        }}
                       />
                     </div>
                     <div className="mt-3 grid grid-cols-4 gap-1 border-t border-slate-200 pt-2 text-center">

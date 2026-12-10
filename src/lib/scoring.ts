@@ -118,7 +118,7 @@ export const PLATFORM_LABELS: Record<AIPlatform, string> = {
   gemini: 'Gemini (Google Search)',
   chatgpt: 'ChatGPT (Web Search)',
   claude: 'Claude (Web Search)',
-  deepseek: 'DeepSeek (Web Search)',
+  deepseek: 'DeepSeek',
 };
 
 export function getTechnicalReadinessTier(score: number): string {
