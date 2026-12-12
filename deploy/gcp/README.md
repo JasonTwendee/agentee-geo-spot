@@ -37,7 +37,7 @@ Public HTTPS / Keycloak OIDC
 Workflow: `.github/workflows/build-image.yml`
 
 - Chạy khi push `main`, tag `v*`, hoặc `workflow_dispatch`.
-- Job `verify`: `npm ci && npm run verify` (lint + 63 test + build).
+- Job `verify`: `npm ci && npm run verify` (lint + 107 test + build).
 - Job `build`: build Docker image và push:
   - `ghcr.io/<owner>/<repo>:latest`
   - `ghcr.io/<owner>/<repo>:sha-<short>`

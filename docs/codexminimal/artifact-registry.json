@@ -17,6 +17,36 @@
       "type": "tracker",
       "path": "docs/codexminimal/trackers/2026-11-30-mode-output-cost-optimization-tracker.md",
       "status": "active"
+    },
+    {
+      "id": "intent-production-readiness",
+      "type": "intent-contract",
+      "path": "docs/codexminimal/idsd/2026-12-03-production-readiness-intent.md",
+      "status": "approved"
+    },
+    {
+      "id": "plan-production-readiness",
+      "type": "phase-plan",
+      "path": "docs/codexminimal/plans/2026-12-03-production-readiness-phase-plan.md",
+      "status": "active"
+    },
+    {
+      "id": "tracker-production-readiness",
+      "type": "tracker",
+      "path": "docs/codexminimal/trackers/2026-12-03-production-readiness-tracker.md",
+      "status": "active"
+    },
+    {
+      "id": "assessment-production-readiness",
+      "type": "assessment",
+      "path": "docs/production-readiness/README.md",
+      "status": "complete"
+    },
+    {
+      "id": "issue-register-production-readiness",
+      "type": "issue-register",
+      "path": "docs/production-readiness/02-issue-register.md",
+      "status": "complete"
     }
   ]
 }

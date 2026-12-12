@@ -53,7 +53,7 @@ Installed for development, tests, and building `dist/` + `server.js`; excluded f
 | `preview` | `vite preview` | Preview built SPA only (no API) |
 | `clean` | `rm -rf dist server.js` | Remove build output |
 | `lint` | `tsc --noEmit` | Typecheck (also used as lint) |
-| `test` | `tsx --test <7 test files>` | 33 unit tests |
+| `test` | `tsx --test <18 test files>` | 107 unit tests |
 | `verify` | `npm run lint && npm test && npm run build` | Full local gate |
 
 ## Environment Variables

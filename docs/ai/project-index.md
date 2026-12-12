@@ -12,8 +12,9 @@ High-level AI-readable map of the Agentee GEOSpot "GEO Audit" app.
 - Detected stack: TypeScript, Node.js 24 (Docker runtime), Express, React, Vite, Tailwind, cheerio, `@google/genai`, jsPDF/html2canvas-pro.
 - Active profile: generic.
 - Main app entry: `server.ts` (API + dev Vite middleware + production static host). UI entry: `src/main.tsx` -> `src/App.tsx`.
+- Public landing entry: `landing.html` -> `src/landing/main.tsx` -> `src/landing/LandingPage.tsx` at `/`; authenticated workspace at `/app`; legacy `/audit-*` / `/brand-*` redirect to `/app/...`.
 - Production entry: `server.js` (esbuild bundle of `server.ts`), run with `node server.js`.
-- Test command: `npm test` (74 tests).
+- Test command: `npm test` (107 tests).
 - Lint/typecheck command: `npm run lint` (`tsc --noEmit`).
 - Build command: `npm run build` (`vite build` + `esbuild` server bundle).
 - Verify command: `npm run verify` (lint + test + build).
@@ -41,6 +42,7 @@ High-level AI-readable map of the Agentee GEOSpot "GEO Audit" app.
 | Domain contracts | `src/types/audit.ts` | All shared interfaces/enums (AuditRun, scores, analysis, tech checks, blueprint) |
 | Scoring | `src/lib/scoring.ts` | Deterministic GEO scoring, branded/unbranded split, competitor matrix, telemetry, QA agreement |
 | PDF export | `src/lib/pdfExport.ts`, `src/lib/pdfPagination.ts` | Client-side DOM→canvas→A4 PDF with smart page slicing |
+| Public landing | `landing.html`, `src/landing/*` | Marketing page at `/` (no pricing): trust strip, problem, how-it-works, benefits, interactive report charts, real Twendee leadership team, FAQ; scroll reveal, sticky mobile CTA, CTAs to `/app`; separate Vite entry |
 | UI shell | `src/App.tsx` | Audit list, 1.8s polling, brand progress + 5 audit tabs + report, all API actions |
 | UI tabs | `src/components/*.tsx` | Brand sidebar + progress, new-audit modal, pipeline banner, overview, technical, questions, evidence/QA, action plan, report |
 | Persistence | `data/audits.json`, `data/ai-cache.json`, `data/orgs.json` | File-based app state; Keycloak has its own Postgres |
@@ -52,6 +54,7 @@ High-level AI-readable map of the Agentee GEOSpot "GEO Audit" app.
 
 | Workflow | Entry Files | Notes |
 |---|---|---|
+| Public landing | `GET /` → `dist/landing.html` (Vite dev: `landing.html`) | Anonymous marketing page; `/app` requires a session; old `/audit-*` / `/brand-*` deep links 302 to `/app/...`; `robots.txt` disallows the app |
 | Create audit | `src/components/NewAuditModal.tsx` → `POST /api/audits` → `server/store.ts` | URL + Low/Medium/High; server forces level config (questions/repeat/crawl), platform cap (Low 2, Medium/High 3), default Low ChatGPT+DeepSeek; validates URL (SSRF), starts crawl/questions, returns 201 immediately |
 | Crawl + technical score | `executeCrawlAndQuestionsPipeline` → `server/crawler.ts` | robots.txt, sitemap/index, up to `max_crawl_pages`, bot UA, brand-type-aware D1–D6 checks + DataForSEO Google Maps local profile; `POST /technical/recrawl` re-crawls technical only and re-synthesizes |
 | Detect site identity | `detectSiteIdentityWithLLM` / `buildFallbackSiteIdentity` | Auto-detect brand, aliases, market, industry after crawl; heuristic fallback |
@@ -66,7 +69,7 @@ High-level AI-readable map of the Agentee GEOSpot "GEO Audit" app.
 
 ## Runtime Model
 
-- Single Node process hosts API and SPA; dev uses Vite middleware, production serves `dist/`.
+- Single Node process hosts API, landing and SPA; dev uses Vite middleware, production serves `dist/landing.html` at `/` and `dist/index.html` at `/app`.
 - In production the server is the esbuild bundle `server.js`; Nginx proxies to the app container and Keycloak handles authentication. Tailscale Funnel terminates public TLS.
 - Pipelines are **in-memory** (`void execute...`) but partial responses/progress are persisted to `data/audits.json`; `resumeStaleAudits()` auto-resumes collecting/analyzing/scoring/reporting audits after restart and recovers paid responses from cache.
 - Frontend polls `GET /api/audits/:id` every 1800 ms while status is running.
@@ -91,6 +94,24 @@ High-level AI-readable map of the Agentee GEOSpot "GEO Audit" app.
 4. Open exact indexed files.
 5. Search the source folder.
 6. Search whole repository last.
+
+## Production Readiness Docs
+
+| Doc | Path | Purpose |
+|---|---|---|
+| Index | `../production-readiness/README.md` | Executive summary, severity/status definitions, doc map |
+| Current architecture | `../production-readiness/01-current-architecture.md` | System shape, flows, deployment, strengths |
+| Issue register | `../production-readiness/02-issue-register.md` | P0/P1/P2 issues with evidence, fix, acceptance criteria |
+| Data & jobs | `../production-readiness/03-data-and-jobs.md` | Target schema, migration, queue/worker design |
+| Security | `../production-readiness/04-security-auth-tenancy.md` | Threat model, session, SSRF, RBAC, secrets |
+| AI & cost | `../production-readiness/05-ai-cost-reliability.md` | Provider matrix, quota, circuit breaker, methodology |
+| API & frontend | `../production-readiness/06-api-frontend-performance.md` | SSE, pagination, rate limit, PDF, frontend perf |
+| Observability/testing | `../production-readiness/07-observability-testing-cicd.md` | Logs/metrics/traces, tests, CI/CD, staging |
+| Deployment/maintenance | `../production-readiness/08-deployment-maintenance.md` | SLO, backup/DR, runbooks, patch cadence |
+| Scale-up | `../production-readiness/09-scale-up-plan.md` | Capacity math, stage 0–3, DB/queue scale |
+| Product features | `../production-readiness/10-product-features.md` | Features needed for real users |
+| Plan | `../codexminimal/plans/2026-12-03-production-readiness-phase-plan.md` | Phased implementation plan |
+| Tracker | `../codexminimal/trackers/2026-12-03-production-readiness-tracker.md` | Task-level status/evidence |
 
 ## Related Docs
 

@@ -56,13 +56,13 @@ chmod 600 .env
 npm run dev
 ```
 
-Mở `http://localhost:3000`.
+Mở `http://localhost:3000` để xem landing page, hoặc `http://localhost:3000/app` để vào workspace (cần đăng nhập).
 
 ## Kiểm tra
 
 ```bash
 npm run lint       # typecheck
-npm test           # 63 unit tests
+npm test           # 107 unit tests
 npm run build      # dist/ + server.js
 npm run verify     # lint + test + build
 ```

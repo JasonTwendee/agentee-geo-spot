@@ -18,7 +18,7 @@ Agentee GEOSpot — a GEO (Generative Engine Optimization) audit tool. Input: we
 | Language | TypeScript | ^7.0.2 | `tsc --noEmit` only |
 | Crawler | cheerio | ^1.2.0 | Server-side HTML parsing |
 | PDF | jspdf + html2canvas-pro | ^4.2.1 / ^2.6.4 | Client-side raster PDF |
-| Tests | node:test via tsx | - | 63 tests in 14 files |
+| Tests | node:test via tsx | - | 107 tests in 18 files |
 | Runtime deps in production | express, cheerio, @google/genai, dotenv, openid-client, cookie-session | - | Build/UI packages are devDependencies |
 | Edge proxy | Nginx | stable-alpine | Rate limit, reverse proxy, TLS-ready; app auth is Keycloak OIDC |
 | Packaging | Docker Compose | - | `app` + `nginx` + named data volume; image ~316 MB; Keycloak is a separate stack |
@@ -40,7 +40,7 @@ Minimum viable setup: one key, Gemini strongly recommended because all non-colle
 npm install
 npm run dev        # http://localhost:3000 (Vite middleware)
 npm run lint       # tsc --noEmit
-npm test           # 33 unit tests
+npm test           # 107 unit tests
 npm run build      # vite build + server.js bundle
 npm run verify     # lint + test + build
 npm start          # NODE_ENV=production node server.js (after build)

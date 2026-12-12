@@ -96,6 +96,7 @@ Single Node process:
 - Persistent state is `/app/data`; local Compose uses named volume `geospot_data`, GCP uses bind mount `/opt/geospot-data` (`audits.json`, `ai-cache.json`, `orgs.json`).
 - Local host port 80 is already used by another service, so local Compose uses `HTTP_PORT=8080` / `HTTPS_PORT=8443`; server defaults remain 80/443.
 - Production deployment is GCP Compute Engine `agentee-geo-spot` (asia-southeast1-b): repo `/opt/geospot`, data `/opt/geospot-data`, Docker Compose, image `ghcr.io/jasontwendee/agentee-geo-spot:latest`, Nginx bound to `0.0.0.0:80/443`, public URL `https://geospot.agentee.digital/`.
+- Public routing: `/` serves the marketing landing page (`landing.html` + `src/landing/*`); the authenticated workspace is `/app`. Legacy `/audit-*` and `/brand-*` URLs 302 to `/app/...`. The app shell is `noindex`; `robots.txt` disallows `/app`, `/api`, `/auth`, and `/admin`.
 - Keycloak 26.8.2 + Postgres run as a separate stack at `/opt/keycloak`, exposed on the same domain `https://geospot.agentee.digital` through Nginx paths `/realms/`, `/resources/`, `/admin/`, `/js/`, `/login-actions/`. The app reaches Keycloak internally at `http://keycloak:8080` on the shared `geospot_default` network; `KEYCLOAK_INTERNAL_URL` enables the private backchannel while browser redirects use the public issuer.
 - `COOKIE_SECURE=false` is intentional on this host because Tailscale Funnel terminates TLS and forwards HTTP to Nginx; the cookie is still HttpOnly + SameSite and the public path is HTTPS.
 - Build/push via GitHub Actions to GHCR; VM pulls image on boot or via `deploy/gcp/update.sh`.
@@ -126,3 +127,23 @@ Single Node process:
 12. Docker Compose still bind-mounts `deploy/nginx/.htpasswd`; it is unused while basic auth is commented out. Keep the file or remove the mount after the OIDC rollout is permanent.
 13. The Vite client bundle is ~1.2MB minified (~360KB gzip); no code splitting yet.
 14. The Docker image excludes `.env` and `data/`; secrets and state come from Compose env and the volume.
+
+## Production Readiness
+
+The 2026-12-03 assessment and phased remediation plan live in
+`docs/production-readiness/`:
+
+- `README.md` — executive summary, severity/status definitions, decisions.
+- `01-current-architecture.md` — current system shape and flows.
+- `02-issue-register.md` — P0/P1/P2 issues with evidence and acceptance criteria.
+- `03-data-and-jobs.md` — target Postgres/Redis/object-storage/queue design.
+- `04-security-auth-tenancy.md` — session, SSRF, RBAC, secrets.
+- `05-ai-cost-reliability.md` — provider matrix, quota, circuit breaker, methodology.
+- `06-api-frontend-performance.md` — SSE, pagination, PDF, frontend performance.
+- `07-observability-testing-cicd.md` — logs/metrics/traces, tests, staging.
+- `08-deployment-maintenance.md` — SLO, backup/DR, runbooks.
+- `09-scale-up-plan.md` — capacity math and stage 0–3.
+- `10-product-features.md` — features needed for real users.
+
+Plan: `docs/codexminimal/plans/2026-12-03-production-readiness-phase-plan.md`
+Tracker: `docs/codexminimal/trackers/2026-12-03-production-readiness-tracker.md`
